@@ -1,0 +1,18 @@
+# dependencies
+web/node_modules/
+
+# test / render artifacts
+web/qa_out/
+*.log
+
+# ZCode Sites staging (build output; see README deploy section)
+web/.zcode-site/
+
+# ZCode local workflow artifacts
+web/.zcode/
+
+# early numpy/PIL pixel-render experiment outputs (large, regenerable)
+out/
+
+# 34 MB master render of the film: too large to upload here; regenerate with web/render.js + web/mux.py
+out_coast/coast_forza_style.mp4
