@@ -2082,40 +2082,59 @@ const AI_TUNE = Object.freeze({
   coastSpeed: 20, coastK: 0.9,
 });
 
+
+// Driver profiles: same car physics, different pace / cornering / launch / line / nerve.
+// Story cars (BLUE 凯 / GREEN 岚 / SILVER 银狐 / VIOLET 隼) keep their original overall pace
+// so story chapter targets stay calibrated; the three privateer cars (AMBER/ORANGE/CYAN)
+// are archetypes: steady, straight-line, technical.
+const AI_DRIVERS = [
+  { key: 'kai',    name: '凯',   archetype: '精准 · 高弯速 · 不让线', vmax: 59.9, cornerLat: 34.8, brakeDecel: 27, accel: 17.5, launchRamp: 4.2, accelK: 5.8, lineA: 3.4, lineB: 2.2, bias: -0.20, wobble: 0.004, wobbleF: 0.9, corridor: 2.10, passOffset: 2.70, yieldBias: 0.55 },
+  { key: 'amber',  name: 'AMBER', archetype: '稳健 · 保守让车', vmax: 58.8, cornerLat: 29.8, brakeDecel: 24, accel: 16.0, launchRamp: 4.8, accelK: 5.0, lineA: 3.0, lineB: 2.0, bias: 0.20, wobble: 0.012, wobbleF: 1.1, corridor: 2.40, passOffset: 2.90, yieldBias: 1.05 },
+  { key: 'lan',    name: '岚',   archetype: '激进 · 猛起步 · 毛躁', vmax: 61.4, cornerLat: 33.7, brakeDecel: 26, accel: 16.8, launchRamp: 3.2, accelK: 6.4, lineA: 3.8, lineB: 2.6, bias: -0.05, wobble: 0.020, wobbleF: 1.7, corridor: 1.90, passOffset: 2.55, yieldBias: 0.35 },
+  { key: 'silver', name: '银狐', archetype: '数据 · 标准线 · 极稳', vmax: 62.3, cornerLat: 33.0, brakeDecel: 26, accel: 17.0, launchRamp: 4.4, accelK: 5.2, lineA: 3.5, lineB: 2.3, bias: 0.32, wobble: 0.004, wobbleF: 0.7, corridor: 2.25, passOffset: 2.85, yieldBias: 0.90 },
+  { key: 'orange', name: 'ORANGE', archetype: '直线车 · 发卡慢', vmax: 63.8, cornerLat: 27.6, brakeDecel: 22, accel: 14.6, launchRamp: 3.3, accelK: 6.2, lineA: 2.7, lineB: 1.8, bias: 0.45, wobble: 0.015, wobbleF: 1.3, corridor: 2.30, passOffset: 2.80, yieldBias: 0.80 },
+  { key: 'sun',    name: '隼',   archetype: '山神 · 慢热 · 高弯速', vmax: 63.4, cornerLat: 34.2, brakeDecel: 28, accel: 17.4, launchRamp: 5.4, accelK: 5.0, lineA: 3.3, lineB: 2.1, bias: 0.00, wobble: 0.003, wobbleF: 0.6, corridor: 2.20, passOffset: 2.75, yieldBias: 0.20 },
+  { key: 'cyan',   name: 'CYAN', archetype: '技术流 · 弯道好 · 直线一般', vmax: 59.6, cornerLat: 35.0, brakeDecel: 27, accel: 17.4, launchRamp: 4.8, accelK: 5.6, lineA: 3.6, lineB: 2.4, bias: -0.35, wobble: 0.010, wobbleF: 1.5, corridor: 2.35, passOffset: 2.95, yieldBias: 1.10 },
+];
+
 function aiCurvRaw(z) {
   return AK.kappa(clamp(-z, -8, COURSE_LEN + 20)) * 144;   // same units as the old second-difference measure (kappa * 12^2)
 }
 function aiCurvN(z) { return clamp(aiCurvRaw(z) / AI_TUNE.curvRef, -1, 1); }
-function aiLine(z) {
+function aiLine(z, drv) {
   let cn = 0;
   if (z <= -14) cn = aiCurvN(z) * smoothstep(-14, -90, z);
-  return clamp(AI_TUNE.lineA * cn - AI_TUNE.lineB * aiCurvN(z - AI_TUNE.lineD), -AI_TUNE.lineClamp, AI_TUNE.lineClamp);
+  const A = drv ? drv.lineA : AI_TUNE.lineA, B = drv ? drv.lineB : AI_TUNE.lineB;
+  return clamp(A * cn - B * aiCurvN(z - AI_TUNE.lineD), -AI_TUNE.lineClamp, AI_TUNE.lineClamp);
 }
 // corner-speed profile: lateral-accel limit + braking (backward pass) + acceleration (forward pass)
 const CS_STEP = 4, CS_S0 = -40, CS_S1 = ROAD_RANGE + 160;
 const CS_N = Math.round((CS_S1 - CS_S0) / CS_STEP) + 1;
-const csV = new Float32Array(CS_N);
-{
+function buildCornerProfile(cornerLat, dBrake, dAccel) {
+  const arr = new Float32Array(CS_N);
   for (let i = 0; i < CS_N; i++) {
     const s2 = CS_S0 + i * CS_STEP;
     const k = Math.abs(AK.kappa(s2));
-    csV[i] = k > 1e-4 ? Math.min(75, Math.sqrt(AI_TUNE.cornerLat / k)) : 75;
+    arr[i] = k > 1e-4 ? Math.min(75, Math.sqrt(cornerLat / k)) : 75;
   }
-  const dBrake = AI_TUNE.cornerBrakeDecel, dAccel = AI_TUNE.cornerAccel;
   for (let i = CS_N - 2; i >= 0; i--) {
-    const lim = Math.sqrt(csV[i + 1] * csV[i + 1] + 2 * dBrake * CS_STEP);
-    if (lim < csV[i]) csV[i] = lim;
+    const lim = Math.sqrt(arr[i + 1] * arr[i + 1] + 2 * dBrake * CS_STEP);
+    if (lim < arr[i]) arr[i] = lim;
   }
   for (let i = 1; i < CS_N; i++) {
-    const lim = Math.sqrt(csV[i - 1] * csV[i - 1] + 2 * dAccel * CS_STEP);
-    if (lim < csV[i]) csV[i] = lim;
+    const lim = Math.sqrt(arr[i - 1] * arr[i - 1] + 2 * dAccel * CS_STEP);
+    if (lim < arr[i]) arr[i] = lim;
   }
+  return arr;
 }
-function cornerSpeedAt(z) {
+// reference profile (player/QA autopilot): global AI_TUNE.cornerLat
+const csV = buildCornerProfile(AI_TUNE.cornerLat, AI_TUNE.cornerBrakeDecel, AI_TUNE.cornerAccel);
+function cornerSpeedAtArr(arr, z) {
   const f = clamp((-z - CS_S0) / CS_STEP, 0, CS_N - 1.001);
   const i = Math.floor(f), t = f - i;
-  return csV[i] + (csV[i + 1] - csV[i]) * t;
+  return arr[i] + (arr[i + 1] - arr[i]) * t;
 }
+function cornerSpeedAt(z) { return cornerSpeedAtArr(csV, z); }
 function aiCurvSpeed(z) {
   const a = Math.abs(aiCurvN(z)), b = Math.abs(aiCurvN(z - 18));
   return a > b ? a : b;
@@ -2154,14 +2173,15 @@ const aiCars = AI_COLORS.map((color, i) => {
   if (st.scale) g.scale.set(st.scale[0], st.scale[1], st.scale[2]);
   scene.add(g);
   g.userData.aiWheels = g.userData.wheels || [];
-  const baseVmax = AI_TUNE.baseVmax[i];
+  const drv = AI_DRIVERS[i];
+  const baseVmax = drv.vmax;
   return {
-    name: AI_NAMES[i], group: g, index: i,
+    name: AI_NAMES[i], group: g, index: i, drv, csV: buildCornerProfile(drv.cornerLat, drv.brakeDecel, drv.accel),
     z: AI_GRID_Z[i],
     lat: AI_LANES[i], latV: 0, accelLat: 0, roll: 0, slip: 0,
     v: 0,
     baseVmax,
-    bias: AI_TUNE.bias0 + AI_TUNE.biasStep * i,
+    bias: drv.bias,
     prefSide: i % 2 === 0 ? 1 : -1,
     targetLat: AI_LANES[i],
     passSide: 0, passTarget: -2,
@@ -2875,9 +2895,13 @@ function stepGame(dt) {
   const aiN = aiCars.length;
   for (let k = 0; k < aiN; k++) {
     const ai = aiCars[k];
+    const drv = ai.drv;
+    const corridor = drv.corridor;
+    const passOffset = drv.passOffset;
+    const yieldClosing = AI_TUNE.yieldClosing * drv.yieldBias;
 
     // ---- lateral target: race line + bias, persistent pass, side-by-side guard, or yield
-    let target = clamp(aiLine(ai.z) + ai.bias, -AI_TUNE.lineTotalClamp, AI_TUNE.lineTotalClamp);
+    let target = clamp(aiLine(ai.z, drv) + drv.bias, -AI_TUNE.lineTotalClamp, AI_TUNE.lineTotalClamp);
     let blocked = false;
 
     // nearest car ahead within corridor; look-ahead stretches with closing speed (12m minimum)
@@ -2888,8 +2912,8 @@ function stepGame(dt) {
     const pLook = Math.min(AI_TUNE.lookFar, AI_TUNE.look + (pClosing > 0 ? pClosing * AI_TUNE.lookLead : 0));
     if (pDzA > 0 && pDzA < pLook) {
       const pdl = Math.abs(player.lat - ai.lat);
-      if (pDzA < AI_TUNE.blockDist && pdl < AI_TUNE.corridor) blocked = true;
-      if (pdl < AI_TUNE.corridor) { obsIdx = -1; obsLat = player.lat; bestAheadDz = pDzA; }
+      if (pDzA < AI_TUNE.blockDist && pdl < corridor) blocked = true;
+      if (pdl < corridor) { obsIdx = -1; obsLat = player.lat; bestAheadDz = pDzA; }
       if (pClosing > AI_TUNE.slowClosing && pdl < AI_TUNE.slowCorridor && pDzA < bestSlowDz) { slowIdx = -1; slowLat = player.lat; bestSlowDz = pDzA; }
     }
     for (let j = 0; j < aiN; j++) {
@@ -2898,11 +2922,11 @@ function stepGame(dt) {
       const dza = ai.z - o.z;
       if (dza <= 0) continue;
       const odl = Math.abs(o.lat - ai.lat);
-      if (dza < AI_TUNE.blockDist && odl < AI_TUNE.corridor) blocked = true;
+      if (dza < AI_TUNE.blockDist && odl < corridor) blocked = true;
       const jClosing = ai.v - o.v;
       const jLook = Math.min(AI_TUNE.lookFar, AI_TUNE.look + (jClosing > 0 ? jClosing * AI_TUNE.lookLead : 0));
       if (dza < jLook) {
-        if (odl < AI_TUNE.corridor && dza < bestAheadDz) { bestAheadDz = dza; obsLat = o.lat; obsIdx = j; }
+        if (odl < corridor && dza < bestAheadDz) { bestAheadDz = dza; obsLat = o.lat; obsIdx = j; }
         if (jClosing > AI_TUNE.slowClosing && odl < AI_TUNE.slowCorridor && dza < bestSlowDz) { slowIdx = j; slowLat = o.lat; bestSlowDz = dza; }
       }
     }
@@ -2933,12 +2957,12 @@ function stepGame(dt) {
       // hold the passing lane (offset from the car being passed) until clear
       const olat = ai.passTarget === -1 ? player.lat : aiCars[ai.passTarget].lat;
       const oz = ai.passTarget === -1 ? player.z : aiCars[ai.passTarget].z;
-      let lane = olat + ai.passSide * AI_TUNE.passOffset;
+      let lane = olat + ai.passSide * passOffset;
       if (lane > AI_TUNE.latMax || lane < -AI_TUNE.latMax) {
         const cl = clamp(lane, -AI_TUNE.latMax, AI_TUNE.latMax);
         // hold the clamped lane while it still clears the car; never cut across a car alongside / close ahead
-        if (Math.abs(cl - olat) >= AI_TUNE.corridor - 0.1 || ai.z - oz <= 8.0) lane = cl;
-        else { ai.passSide = -ai.passSide; lane = olat + ai.passSide * AI_TUNE.passOffset; }
+        if (Math.abs(cl - olat) >= corridor - 0.1 || ai.z - oz <= 8.0) lane = cl;
+        else { ai.passSide = -ai.passSide; lane = olat + ai.passSide * passOffset; }
       }
       target = clamp(lane, -AI_TUNE.latMax, AI_TUNE.latMax);
     } else if (obsIdx !== -2) {
@@ -2951,7 +2975,7 @@ function stepGame(dt) {
       for (let t = 0; t < 2; t++) {
         if (t === 1 && !obsFar) break;
         const s = t === 0 ? pref : -pref;
-        const lane = obsLat + s * AI_TUNE.passOffset;
+        const lane = obsLat + s * passOffset;
         if (lane > AI_TUNE.latMax || lane < -AI_TUNE.latMax) continue;
         let laneClear = true;
         if (obsIdx !== -1 && Math.abs(player.lat - lane) < 2.4 && player.z < ai.z + 3.0 && player.z > ai.z - 14.0) laneClear = false;
@@ -2970,7 +2994,7 @@ function stepGame(dt) {
       if (chosenSide === 0 && !obsFar) chosenSide = pref;
       if (chosenSide !== 0) {
         ai.passSide = chosenSide; ai.passTarget = obsIdx;
-        target = clamp(obsLat + chosenSide * AI_TUNE.passOffset, -AI_TUNE.latMax, AI_TUNE.latMax);
+        target = clamp(obsLat + chosenSide * passOffset, -AI_TUNE.latMax, AI_TUNE.latMax);
       }
     } else {
       // side-by-side guard: keep lateral clearance from any car alongside until the pass is decided
@@ -2996,9 +3020,9 @@ function stepGame(dt) {
         else if (dl < -1e-4) side = -1;
         else if (sideIsPlayer) side = ai.prefSide;
         else side = (ai.z < aiCars[sideIdx].z) ? -sidePref : ai.prefSide;
-        let passLat = sideLat + side * AI_TUNE.passOffset;
-        if (passLat > AI_TUNE.latMax) { side = -side; passLat = sideLat + side * AI_TUNE.passOffset; }
-        if (passLat < -AI_TUNE.latMax) { side = -side; passLat = sideLat + side * AI_TUNE.passOffset; }
+        let passLat = sideLat + side * passOffset;
+        if (passLat > AI_TUNE.latMax) { side = -side; passLat = sideLat + side * passOffset; }
+        if (passLat < -AI_TUNE.latMax) { side = -side; passLat = sideLat + side * passOffset; }
         target = clamp(passLat, -AI_TUNE.latMax, AI_TUNE.latMax);
       } else {
         // yield to a faster car closing from behind (player or another AI); look-ahead grows with closing speed
@@ -3006,7 +3030,7 @@ function stepGame(dt) {
         const pDzB = player.z - ai.z;
         const pCloseB = player.v - ai.v;
         const pYLook = Math.min(AI_TUNE.yieldFar, AI_TUNE.yieldLook + (pCloseB > 0 ? pCloseB * AI_TUNE.yieldLead : 0));
-        if (pDzB > 0 && pDzB < pYLook && pCloseB > AI_TUNE.yieldClosing && Math.abs(player.lat - ai.lat) < AI_TUNE.corridor) {
+        if (pDzB > 0 && pDzB < pYLook && pCloseB > yieldClosing && Math.abs(player.lat - ai.lat) < corridor) {
           threatFound = true; threatLat = player.lat; threatIsPlayer = true; bestBehindDz = pDzB;
         }
         for (let j = 0; j < aiN; j++) {
@@ -3014,7 +3038,7 @@ function stepGame(dt) {
           const o = aiCars[j];
           const dzb = o.z - ai.z;
           const closeB = o.v - ai.v;
-          if (dzb > 0 && dzb < bestBehindDz && closeB > AI_TUNE.yieldClosing && Math.abs(o.lat - ai.lat) < AI_TUNE.corridor) {
+          if (dzb > 0 && dzb < bestBehindDz && closeB > yieldClosing && Math.abs(o.lat - ai.lat) < corridor) {
             if (dzb < Math.min(AI_TUNE.yieldFar, AI_TUNE.yieldLook + closeB * AI_TUNE.yieldLead)) {
               bestBehindDz = dzb; threatLat = o.lat; threatPref = o.prefSide; threatIsPlayer = false; threatFound = true;
             }
@@ -3023,9 +3047,9 @@ function stepGame(dt) {
         if (threatFound) {
           const dl = ai.lat - threatLat;
           let side = dl > 1e-4 ? 1 : (dl < -1e-4 ? -1 : (threatIsPlayer ? ai.prefSide : -threatPref));
-          let passLat = threatLat + side * AI_TUNE.passOffset;
-          if (passLat > AI_TUNE.latMax) { side = -side; passLat = threatLat + side * AI_TUNE.passOffset; }
-          if (passLat < -AI_TUNE.latMax) { side = -side; passLat = threatLat + side * AI_TUNE.passOffset; }
+          let passLat = threatLat + side * passOffset;
+          if (passLat > AI_TUNE.latMax) { side = -side; passLat = threatLat + side * passOffset; }
+          if (passLat < -AI_TUNE.latMax) { side = -side; passLat = threatLat + side * passOffset; }
           target = clamp(passLat, -AI_TUNE.latMax, AI_TUNE.latMax);
         }
       }
@@ -3058,9 +3082,9 @@ function stepGame(dt) {
         relK = clamp(-gapP / AI_TUNE.rubberRange, 0, 1);
         rb = 1 + AI_TUNE.rubberFast * relK;
       }
-      const launch = AI_TUNE.launchDrop > 0 ? 1 - AI_TUNE.launchDrop * (1 - smoothstep(0, AI_TUNE.launchRamp, state.time)) : smoothstep(0, AI_TUNE.launchRamp, state.time);
-      const vCorner = cornerSpeedAt(ai.z) * AI_TUNE.cornerBrake;
-      let vTarget = ai.baseVmax * rb * launch;
+      const launch = smoothstep(0, drv.launchRamp, state.time);
+      const vCorner = cornerSpeedAtArr(ai.csV, ai.z);
+      let vTarget = drv.vmax * rb * launch;
       if (vCorner < vTarget) vTarget = vCorner;
       if (relK > 0 && player.v > 0) {
         // relative pace floor: ties a chasing AI's target speed to the player's actual speed (bounded)
@@ -3069,7 +3093,9 @@ function stepGame(dt) {
         if (relTarget > vTarget) vTarget = relTarget;
       }
       if (blocked) vTarget *= AI_TUNE.blockFactor;
-      ai.v += (vTarget - ai.v) * (1 - Math.exp(-AI_TUNE.accelK * dt));
+      // deterministic form wobble: erratic drivers drift a little, calculative drivers are metronomes
+      vTarget *= 1 + drv.wobble * Math.sin(state.time * drv.wobbleF + ai.index * 1.7) * smoothstep(2, 9, state.time);
+      ai.v += (vTarget - ai.v) * (1 - Math.exp(-drv.accelK * dt));
       if (ai.v < 0) ai.v = 0;
     }
     ai.z -= ai.v * dt;
