@@ -218,9 +218,9 @@ if (save) {
   const stateEl = document.getElementById('storyState');
   if (isDone) {
     const ep = loadJson(EPI_KEY);
-    stateEl.textContent = ep && typeof ep.text === 'string' && ep.text
-      ? `已通关 · 碑上刻着：${ep.text}`
-      : '已通关 · 可重玩任意章节';
+    const epLine = ep && typeof ep.text === 'string' ? (ep.text.split('\n').map((s) => s.trim()).filter(Boolean)[0] || '') : '';
+    stateEl.textContent = epLine ? `已通关 · 碑上刻着：${epLine}` : '已通关 · 可重玩任意章节';
+    if (ep && ep.text) stateEl.title = ep.text;
   } else {
     const c = CHAPTERS.find((ch) => ch.id === current);
     stateEl.textContent = c ? `继续 · ${c.fullTitle}` : '从序章开始。';

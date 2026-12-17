@@ -2024,8 +2024,9 @@ function hideOverlayAll() {
   if (cta && cta.classList) cta.classList.remove('interactive');
 }
 
-function enterChapterCard(idx) {
+function enterChapterCard(idx, opts) {
   if (!Array.isArray(CHAPTERS) || !CHAPTERS.length) { engine.phase = 'chapterCard'; return; }
+  const keepDone = !!(opts && opts.keepDone);
   const ci = clamp(Number(idx) || 0, 0, CHAPTERS.length - 1);
   engine.chapterIndex = ci;
   const ch = CHAPTERS[ci];
@@ -2043,12 +2044,12 @@ function enterChapterCard(idx) {
   hideVoidCard();
   hideOverlayAll();
   setStageAtmo(ch);
-  if (ch) {
+  if (ch && !keepDone) {
     save.chapter = ch.id;
     if (!Array.isArray(save.unlocked.chapters)) save.unlocked.chapters = [];
     addUnique(save.unlocked.chapters, ch.id);
   }
-  persistSave();
+  if (!keepDone) persistSave();
   if (!ch) return;
   const seg = ch.segment || {};
   setText('chapter-card-kicker', ch.kicker || ch.fullTitle || '');
@@ -2067,6 +2068,11 @@ function enterChapterCard(idx) {
 
 function startChapterFromCard() {
   if (!engine || engine.phase !== 'chapterCard') return false;
+  if (engine.replayKeepDone) {
+    const ch = CHAPTERS[engine.chapterIndex];
+    if (ch) { save.chapter = ch.id; persistSave(); }
+    engine.replayKeepDone = false;
+  }
   setShow('chapter-card', false);
   enterPreRace(engine.chapterIndex);
   return true;
@@ -2620,7 +2626,7 @@ function resultTextFor(ep) {
   const def = ep && ep.choice ? endingDef(ep.choice) : null;
   if (def) {
     const tag = def.tag || ('结局 ' + def.id);
-    parts.push('〔' + tag + (def.title ? ' · ' + def.title : '') + '〕');
+    parts.push(tag + (def.title ? ' · ' + def.title : ''));
   }
   const fullDel = save.trust === '师承' && ledgerCleanNow();
   parts.push('钥匙归属：' + (fullDel ? '亲手交' : '留在碑前石沿'));
@@ -3293,6 +3299,7 @@ export async function bootStory(gameApi) {
     if (save.ask) save.ask.name_asked = null;
   }
   let isDone = (save.chapter === 'done');
+  let replayDone = false;
   let idx = isDone ? 0 : CHAPTERS.findIndex((c) => c && c.id === save.chapter);
   if (idx < 0) {
     idx = 0;
@@ -3307,10 +3314,13 @@ export async function bootStory(gameApi) {
         && save.unlocked.chapters.includes(urlChapter));
       if (ui >= 0 && open) {
         idx = ui;
-        save.chapter = urlChapter;
         engine.chapterIndex = ui;
-        isDone = false;
-        persistSave();
+        if (isDone) {
+          replayDone = true;   // 保持 done 标记：只有点了章节卡的开始才真正写入 chN
+        } else {
+          save.chapter = urlChapter;
+          persistSave();
+        }
       }
     }
   } catch (err) { /* 非浏览器环境没有 location */ }
@@ -3334,12 +3344,13 @@ export async function bootStory(gameApi) {
   evq.length = 0;
 
   // 路由
-  if (save.chapter === 'done') {
+  if (save.chapter === 'done' && !replayDone) {
     engine.phase = 'done';
     if (save.ask) save.ask.name_asked = null;
     enterDone();
   } else {
-    enterChapterCard(idx);
+    enterChapterCard(idx, { keepDone: replayDone });
+    engine.replayKeepDone = replayDone;
     if (save.chapter === 'ch4' && save.ask) {
       save.ask.name_asked = null;
       persistSave();

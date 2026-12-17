@@ -2051,7 +2051,7 @@ const TUNE = Object.freeze({
   driftRegripK: 2.4,                                         // how quickly grip returns after releasing the handbrake
   // guardrail / offroad
   railLat: RAIL_HALF - 0.55, railLatDamp: 0.35, railHitMin: 1.2, railLoss: 0.035, railKick: 0.22, railCool: 0.65,
-  railScrapeDrag: 2.2, railScrapeDragCap: 8,                              // wall-riding scrub capped at 8 m/s^2: firm, never an invisible wall at 200 km/h
+  railScrapeDrag: 2.2, railScrapeDragCap: 12,                             // wall-riding scrub capped at 12 m/s^2 (+ drive cut 0.3): full-throttle wall ride still bleeds speed
   railPeel: 20, railPeelTime: 1.0, peelSteerMax: 0.75,                    // wall peeling assist after rail contact so straightening frees the car (<0.5s)
   offroadDrag: 1.1, offroadDragCap: 20, offroadLatDamp: 2.5,              // shoulder drag capped so 200+ km/h is not a wall but 60 km/h full throttle still bleeds
   // gearbox
@@ -2273,7 +2273,7 @@ const player = {
   z: PLAYER_START_Z, lat: PLAYER_START_LAT, latV: 0,
   v: 0, yaw: 0,
   throttle: 0, brake: 0, steer: 0, nitro: 0.78, nitroPower: 0, nitroActive: false, nitroLock: false,
-  offroad: false, hitCool: 0, railCool: 0, railPeelT: 0,
+  offroad: false, hitCool: 0, railCool: 0, railPeelT: 0, railOffT: 0,
   gear: 1, rpm: 0, shiftTimer: 0,
   drift: 0, handbrake: false, hbSlide: 0,
   reversing: false, revHold: 0,
@@ -2340,7 +2340,7 @@ function resetRace(opts) {
   player.z = PLAYER_START_Z; player.lat = PLAYER_START_LAT; player.latV = 0; player.v = 0; player.yaw = 0;
   player.throttle = 0; player.brake = 0; player.steer = 0;
   player.nitro = 0.78; player.nitroPower = 0; player.nitroActive = false; player.nitroLock = false;
-  player.offroad = false; player.hitCool = 0; player.railCool = 0; player.railPeelT = 0;
+  player.offroad = false; player.hitCool = 0; player.railCool = 0; player.railPeelT = 0; player.railOffT = 0;
   player.gear = 1; player.rpm = 0; player.shiftTimer = 0;
   player.drift = 0; player.handbrake = false; player.hbSlide = 0;
   player.reversing = false; player.revHold = 0;
@@ -2441,7 +2441,7 @@ for (let s = -40; s <= ROAD_RANGE + 20; s += 10) {
   const cx = (MM_BX0 + MM_BX1) / 2, cz = (MM_BZ0 + MM_BZ1) / 2;
   const spanX = Math.max(1, MM_BX1 - MM_BX0), spanZ = Math.max(1, MM_BZ1 - MM_BZ0);
   // tall narrow passes (Akagi/Myogi/Irohazaka) are drawn rotated 90 deg so the minimap uses its landscape canvas
-  var mmRot = spanZ > spanX * 1.25;
+  var mmRot = spanZ > spanX * 1.05;
   var mmMapX, mmMapY;
   if (mmRot) {
     const k = Math.min((w - pad * 2) / spanZ, (h - pad * 2) / spanX);
@@ -2484,17 +2484,17 @@ function drawMinimap() {
   // track: driven section highlighted in gold, remaining section translucent
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (ready) {
-    ctx.strokeStyle = 'rgba(255,210,30,0.92)'; ctx.lineWidth = 4.2;
+    ctx.strokeStyle = 'rgba(255,210,30,0.92)'; ctx.lineWidth = 3.0;
     ctx.beginPath(); ctx.moveTo(mmPX[0], mmPY[0]);
     for (let i = 1; i < MM_N; i++) ctx.lineTo(mmPX[i], mmPY[i]);
     ctx.stroke();
   } else {
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 4.2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 3.0;
     ctx.beginPath(); ctx.moveTo(mmPX[0], mmPY[0]);
     for (let i = 1; i < MM_N; i++) ctx.lineTo(mmPX[i], mmPY[i]);
     ctx.stroke();
     const last = iFull < MM_N ? iFull : MM_N - 1;
-    ctx.strokeStyle = '#ffd21e'; ctx.lineWidth = 4.2;
+    ctx.strokeStyle = '#ffd21e'; ctx.lineWidth = 3.0;
     ctx.shadowColor = 'rgba(255,190,40,0.85)'; ctx.shadowBlur = 6;
     ctx.beginPath(); ctx.moveTo(mmPX[0], mmPY[0]);
     for (let i = 1; i <= last; i++) ctx.lineTo(mmPX[i], mmPY[i]);
@@ -2635,6 +2635,7 @@ function stepGame(dt) {
   if (player.railPeelT > 0) player.railPeelT = Math.max(0, player.railPeelT - dt);
   if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 2.2);
   const wasRailContact = state.railContact;   // rail contact from the previous step (offroad drag vs scrape drag)
+  if (wasRailContact) player.railOffT = 0; else player.railOffT += dt;   // time spent off the rail (re-hit debounce)
   state.railContact = false;
 
   // ---------------- brake / reverse state machine -> pedal targets
@@ -2715,6 +2716,7 @@ function stepGame(dt) {
       * (player.handbrake ? TUNE.hbDrive : 1);
     // handbrake never accelerates: cap drive at what drag + handbrake decel will cancel (even with nitro)
     if (player.handbrake) drive = Math.min(drive, TUNE.hbDecel + v * v * TUNE.drag + TUNE.rollRes);
+    if (wasRailContact) drive *= 0.3;   // scraping the rail kills most traction: full throttle must slow down, never accelerate along the wall
     let acc = drive - player.brake * TUNE.brakeDecel - v * v * TUNE.drag - TUNE.rollRes
       - (1 - player.throttle) * (1 - player.brake) * TUNE.engineBrake;
     if (player.handbrake) acc -= TUNE.hbDecel;
@@ -2796,7 +2798,8 @@ function stepGame(dt) {
     const intoWall = player.latV * side;
     if (intoWall > 0) {
       // scrape / impact feedback: sparks (railHit + hitFx), shake and a small speed loss for anything above the light-touch threshold
-      if (intoWall > TUNE.railHitMin && player.railCool <= 0) {
+      if (intoWall > TUNE.railHitMin && player.railCool <= 0 && !wasRailContact && player.railOffT >= 0.4) {
+        player.railOffT = 0;
         state.shake = Math.max(state.shake, TUNE.railKick);
         player.v *= (1 - TUNE.railLoss);
         state.railHit++;
@@ -3110,7 +3113,7 @@ function stepGame(dt) {
   // ================= hard anti-overlap: no two bodies may intersect.
   // Symmetric position-based relaxation (both cars share the correction, so chains never oscillate):
   // resolve along whichever axis needs the smaller move - laterally within the road, or longitudinally.
-  for (let pass = 0; pass < 12; pass++) {
+  for (let pass = 0; pass < 4; pass++) {
     let moved = false;
     const sepPair = (A, B, aIsPlayer) => {
       // A, B: {z, lat} objects (player or ai). B behind A when B.z > A.z.
@@ -3121,21 +3124,16 @@ function stepGame(dt) {
       const pW = SEP_W - dl, pZ = SEP_Z - dz;
       if (pW <= pZ) {
         let side = dlS > 1e-4 ? 1 : (dlS < -1e-4 ? -1 : ((A.prefSide || B.prefSide) || 1));
-        // per-pass cap so multi-frame relaxation converges instead of teleporting 0.8 m in one frame
-        const aLim = A === player ? TUNE.railLat : AI_TUNE.latHard;
-        const bLim = B === player ? TUNE.railLat : AI_TUNE.latHard;
-        const m = Math.min(pW * 0.5, 0.12);
-        let latA = clamp(A.lat - side * m, -aLim, aLim);
-        let latB = clamp(B.lat + side * m, -bLim, bLim);
-        const gotA = (A.lat - latA) * side;
-        if (gotA + 1e-4 < pW * 0.5) latB = clamp(B.lat + side * (pW * 0.5 - gotA), -bLim, bLim);
-        A.lat = latA; B.lat = latB;
+        // per-pass cap + 4 passes: at most ~0.16 m per car per frame, converges over frames instead of teleporting
+        const aLim = A === player ? railClear : AI_TUNE.latHard;
+        const bLim = B === player ? railClear : AI_TUNE.latHard;
+        const m = Math.min(pW * 0.5, 0.04);
+        A.lat = clamp(A.lat - side * m, -aLim, aLim);
+        B.lat = clamp(B.lat + side * m, -bLim, bLim);
       } else {
         // separate along z: front car (smaller z) nudged forward, rear car pushed back
         const front = dzS > 0 ? A : B, rear = dzS > 0 ? B : A;
         rear.z += pZ;
-        // keep the speed honest: a car pinned behind another cannot show a higher speed than the leader
-        if (typeof rear.v === 'number' && typeof front.v === 'number') rear.v = Math.min(rear.v, front.v * 0.98);
       }
     };
     for (let k = 0; k < aiN; k++) {

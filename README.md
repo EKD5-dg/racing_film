@@ -18,7 +18,7 @@ node server.js 8080 --open      # 默认 8080 端口，--open 自动打开浏览
 
 打开 <http://127.0.0.1:8080/> 进入标题页（剧情模式 / 自由计时，剧情模式按存档显示已解锁章节）；也可直接打开 <http://127.0.0.1:8080/play.html> 自由计时。页面上按 **Enter** 开始比赛。
 
-自由计时可选四张经典下山赛道（标题页「经典赛道」卡片）：秋名山（默认，5.0 km / 29 弯）、赤城山（`play.html?track=akagi`，4.15 km / 19 弯）、妙义山（`play.html?track=myogi`，2.95 km / 19 弯）、伊吕波坂（`play.html?track=irohazaka`，4.42 km / 22 弯）。剧情模式固定使用秋名山。
+自由计时可选四张经典下山赛道（标题页「经典赛道」卡片）：秋名山（默认，5.0 km / 29 弯）、赤城山（`play.html?track=akagi`，4.2 km / 19 弯）、妙义山（`play.html?track=myogi`，3.0 km / 19 弯）、伊吕波坂（`play.html?track=irohazaka`，4.4 km / 22 弯）。剧情模式固定使用秋名山。
 
 ### 操作
 
@@ -53,6 +53,8 @@ racing_film/
 ├─ out/                      早期 numpy 版实验输出（历史产物，可删）
 ├─ car_hyper*.py, coast.py, scene.py, car_art.py, car_forza.py
 │                            早期 numpy/PIL 像素级渲染实验（已废弃分支，勿在此基础上扩展）
+├─ tools/                    push_github_api.mjs（github.com 不通时走 REST API 推送）
+├─ docs/story_mode/          剧情设计稿 + 线内基准标定脚本/数据
 └─ web/
    ├─ play.html              可玩版页面（HUD / 覆盖层 / 控件）
    ├─ game.js                可玩版主逻辑：赛道生成、场景、物理、AI、相机、后处理、HUD、测试钩子
@@ -68,7 +70,6 @@ racing_film/
    ├─ film.html              电影短片 HUD/页面（原 index.html）
    ├─ story.js / story_engine.js  剧情模式数据与引擎（?story=1）
    ├─ assets/                HDRI、PBR 贴图、树卡、剧情立绘/封面（CC0 + 生成）
-   ├─ tools/                 push_github_api.mjs（github.com 不通时走 REST API 推送）
    ├─ render.js              视频管线：本地起服务 → 无头 Edge 逐帧截图
    ├─ audio.py               视频声轨（程序化 PCM）
    ├─ mux.py                 ffmpeg 合帧 + 声轨 → mp4

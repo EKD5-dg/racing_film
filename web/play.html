@@ -62,6 +62,7 @@
           color:#fff; font:inherit; outline:none; user-select:none; -webkit-user-select:none;
           -webkit-tap-highlight-color:transparent; transition:background .15s ease, border-color .15s ease, transform .1s ease; }
   .rbtn:hover { background:rgba(18,22,30,.62); border-color:rgba(255,255,255,.55); }
+  .rbtn:focus-visible { outline:2px solid #ffd21e; outline-offset:2px; }
   .rbtn:active { transform:scale(.93); }
   .rbtn svg { width:17px; height:17px; fill:#fff; opacity:.95; pointer-events:none; }
   #btnMute.muted { border-color:rgba(255,90,74,.85); background:rgba(40,10,10,.5); }
@@ -563,6 +564,16 @@
     background:rgba(6,9,14,.7); border:1px solid rgba(255,210,30,.3); box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
     font-size:22px; font-weight:700; font-style:italic; line-height:1.75; letter-spacing:1.2px; color:#ffe98a; white-space:pre-line;
     text-shadow:0 2px 12px rgba(0,0,0,.6); }
+  @media (max-width: 1400px) {
+    #story-goal-label { font-size: 18px; }
+    #story-goal-sub { font-size: 16px; }
+    #story-goal-budget { font-size: 16px; }
+    #proglabels { font-size: 15px; }
+    #hint { font-size: 19px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+  }
 </style>
 <script type="importmap">
 { "imports": {
@@ -661,7 +672,7 @@
     <div id="choice-timer"><div id="choice-timer-fill"></div></div>
   </div>
 
-  <div id="story-goal"><div id="story-goal-label"></div><div id="story-goal-sub"></div><div id="story-goal-budget"></div></div>
+  <div id="story-goal"><div id="story-goal-label"></div><div id="story-goal-sub"></div><div id="story-goal-budget" aria-live="polite"></div></div>
 
   <div id="silence-card" role="status"><div id="silence-card-text"></div></div>
 
@@ -714,7 +725,7 @@
         <button type="button" id="epi-rerun" class="epi-btn primary" hidden>再跑一趟（终章重来）</button>
         <div id="epi-result" hidden></div>
       </div>
-      <div id="ov-cta"></div>
+      <div id="ov-cta" role="button" tabindex="0"></div>
     </div>
   </div>
 </div>
