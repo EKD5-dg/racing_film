@@ -401,6 +401,13 @@ const _reqTrack = _QS.get('track');
 const TRACK_ID = (_reqTrack && _reqTrack !== 'akina' && TRACK_DEFS[_reqTrack] && _QS.get('story') !== '1') ? _reqTrack : 'akina';
 const TRACK = TRACK_DEFS[TRACK_ID];
 const COURSE_LEN = TRACK.len;      // start line -> finish line (m)
+// 经典赛道自由计时的两句风味台词（不改判定、不加目标；剧情模式固定秋名山）
+const TRACK_FLAVOR_MAP = {
+  akagi: { introWho: '老周', introPortrait: './assets/story/portrait_laozhou.jpg', intro: '赤城的下坡比秋名长，弯不急，心别急。', finishWho: '老周', finish: '到了。长弯没把你甩出去，算你有数。' },
+  myogi: { introWho: '岚', introPortrait: './assets/story/portrait_lan.jpg', intro: '妙义？弯多路窄，别把刹车当摆设。', finishWho: '老周', finish: '短是短，弯没少吃。' },
+  irohazaka: { introWho: '凯', introPortrait: './assets/story/portrait_kai.jpg', intro: '伊吕波坂，两段发卡。别在第二个弯就掉头。', finishWho: '老周', finish: '发卡跑完了。手还稳吗？' },
+};
+const TRACK_FLAVOR = TRACK_ID !== 'akina' ? (TRACK_FLAVOR_MAP[TRACK_ID] || null) : null;
 const AK = (() => {
   const bends = TRACK.bends;
   const kappa = (s) => {
@@ -1784,6 +1791,11 @@ const hudDrifting = document.getElementById('drifting');
 const hudDriftFill = document.getElementById('driftfill');
 const hudPosPop = document.getElementById('pospop');
 const hudToast = document.getElementById('toast');
+const flavorBar = document.getElementById('radio-bar');
+const flavorSpeaker = document.getElementById('radio-speaker');
+const flavorText = document.getElementById('radio-text');
+const flavorAvatar = document.getElementById('radio-avatar');
+let flavorShown = false;
 const startLights = document.getElementById('startlights');
 const sl1 = document.getElementById('sl1');
 const sl2 = document.getElementById('sl2');
@@ -3192,7 +3204,8 @@ function stepGame(dt) {
     // clear transient racing toasts so the result screen reads cleanly
     if (hudToast) hudToast.className = '';
     if (hudPosPop) hudPosPop.className = '';
-    showOverlay(`FINISH 第 ${place} 名 / ${AI_TOTAL}`, subTxt, {
+    const flavorSub = TRACK_FLAVOR ? subTxt + '　—　' + TRACK_FLAVOR.finishWho + '：「' + TRACK_FLAVOR.finish + '」' : subTxt;
+    showOverlay(`FINISH 第 ${place} 名 / ${AI_TOTAL}`, flavorSub, {
       kicker: 'RACE COMPLETE · ' + TRACK.en,
       cta: 'ENTER / R 再来一局',
       gold: place === 1,
@@ -3447,8 +3460,27 @@ function updateStartLights() {
   if (sl3) sl3.className = s3 ? (green ? SL_CLASS[2] : SL_CLASS[1]) : SL_CLASS[0];
 }
 
+function updateTrackFlavor() {
+  if (!flavorBar || !TRACK_FLAVOR) return;
+  if (_QS.get('story') === '1' || SEG.active) { if (flavorShown) { flavorBar.classList.remove('show', 'high', 'mustplay'); flavorShown = false; } return; }
+  const on = state.phase === 'racing' && state.time >= 1.8 && state.time <= 6.4;
+  if (on) {
+    if (!flavorShown) {
+      if (flavorSpeaker) flavorSpeaker.textContent = TRACK_FLAVOR.introWho;
+      if (flavorText) flavorText.textContent = TRACK_FLAVOR.intro;
+      if (flavorAvatar) { flavorAvatar.src = TRACK_FLAVOR.introPortrait; flavorAvatar.alt = TRACK_FLAVOR.introWho; }
+      flavorBar.classList.remove('high', 'mustplay');
+    }
+    flavorBar.classList.add('show');
+  } else {
+    flavorBar.classList.remove('show');
+  }
+  flavorShown = on;
+}
+
 function updateHUD(t, dt) {
   updateStartLights();
+  updateTrackFlavor();
   const phase = state.phase;
   // story segments measure progress across [SEG.startS, SEG.endS]; free mode keeps 0..ROAD_RANGE
   const range = SEG.active ? Math.max(1, SEG.endS - SEG.startS) : ROAD_RANGE;
