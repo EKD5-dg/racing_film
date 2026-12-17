@@ -2004,8 +2004,9 @@ function roadCurv(z) {
 // 视觉滑移角：正常走线只露出很小的车头偏角；手刹漂移时车头明显指向弯内（drift 负责额外甩尾角）
 function driftVisualYaw(p, speedAbs) {
   const slip = Math.atan2(p.latV, Math.max(6, speedAbs));
-  const dir = Math.sign(p.latV) || Math.sign(p.steer) || 0;
-  const driftYaw = p.drift * dir * (0.30 + 0.22 * Math.min(1, speedAbs / 35));
+  // 连续方向因子：latV 过零时甩尾角平滑穿 0，不再在反打/换向的一帧内翻转 25-34 度
+  const dirF = clamp(p.latV / 3, -1, 1);
+  const driftYaw = p.drift * dirF * (0.30 + 0.22 * Math.min(1, speedAbs / 35));
   const steerYaw = p.steer * 0.05 * (1 - p.drift);
   const limit = 0.16 + 0.50 * p.drift;
   return clamp(-(slip * (0.55 + 0.65 * p.drift) + steerYaw + driftYaw), -limit, limit);
@@ -2796,7 +2797,7 @@ function stepGame(dt) {
   const driftCond = speedAbs > TUNE.driftMinV && (player.handbrake || slipActive);
   let driftTarget = 0;
   if (driftCond) {
-    const depth = clamp((Math.abs(player.latV) - TUNE.driftSlipOn) / 7, 0, 1);
+    const depth = clamp((Math.abs(player.latV) - 6) / 4, 0, 1);
     driftTarget = 0.35 + 0.45 * Math.min(1, Math.abs(player.steer)) + 0.20 * depth;
     if (counterSteer) driftTarget *= 0.55;
   }
