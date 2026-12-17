@@ -2004,12 +2004,13 @@ function roadCurv(z) {
 // 视觉滑移角：正常走线只露出很小的车头偏角；手刹漂移时车头明显指向弯内（drift 负责额外甩尾角）
 function driftVisualYaw(p, speedAbs) {
   const slip = Math.atan2(p.latV, Math.max(6, speedAbs));
-  // 连续方向因子：latV 过零时甩尾角平滑穿 0，不再在反打/换向的一帧内翻转 25-34 度
-  const dirF = clamp(p.latV / 3, -1, 1);
+  // 连续方向因子：latV 过零时甩尾角平滑穿 0，不再在反打/换向的一帧内翻转 25-34 度；
+  // 横向速度还很小（<2 m/s）时先不让车头空甩，避免「车还没横移车头先甩出去」
+  const dirF = clamp(p.latV / 2.5, -1, 1) * clamp(Math.abs(p.latV) / 2, 0, 1);
   const driftYaw = p.drift * dirF * (0.30 + 0.22 * Math.min(1, speedAbs / 35));
   const steerYaw = p.steer * 0.05 * (1 - p.drift);
-  const limit = 0.16 + 0.50 * p.drift;
-  return clamp(-(slip * (0.55 + 0.65 * p.drift) + steerYaw + driftYaw), -limit, limit);
+  const limit = 0.34 + 0.32 * p.drift;
+  return clamp(-(slip * (0.85 + 0.35 * p.drift) + steerYaw + driftYaw), -limit, limit);
 }
 
 // ------------------------------------------------------------------ handling tune (all fixed constants -> deterministic stepGame)
@@ -2022,7 +2023,7 @@ const TUNE = Object.freeze({
   drag: 0.00125, rollRes: 0.25, engineBrake: 1.25,           // coast decel = engineBrake + rollRes (~1.5 m/s^2) + drag
   brakeDecel: 26.0,                                          // 68 -> 0 m/s in ~2.5s
   // pedals / steering smoothing
-  throttleK: 16, brakeK: 14, steerK: 9, steerReturnK: 12,    // throttleK=16: <0.15 within 150ms of release
+  throttleK: 16, brakeK: 14, steerK: 12, steerReturnK: 15,   // throttleK=16: <0.15 within 150ms of release
   // reverse
   revMax: 11, revAccel: 9, revHoldTime: 0.1, revLimit: 50,
   // nitro (nitroPower 0..1 blends thrust and vmax continuously)
@@ -2034,13 +2035,13 @@ const TUNE = Object.freeze({
   hiSteerFrom: 22, hiSteerFalloff: 0.052,                    // at v>=45: aLat <= ~21 m/s^2
   // handbrake drift: cut drive, bleed speed, rear steps out; low lateral cap keeps the slide controllable
   hbLatDamp: 3.0, hbLatAccelMul: 0.85, hbDecel: 5.5, hbLatSpeed: 7.5, hbDrive: 0.3,
-  driftUpK: 8, driftDownK: 2.4, driftMinV: 12, driftSlipOn: 9.5, driftSteerMin: 0.18,
+  driftUpK: 8, driftDownK: 2.4, driftMinV: 8.5, driftSlipOn: 9.5, driftSteerMin: 0.18,
   driftRegripK: 2.4,                                         // how quickly grip returns after releasing the handbrake
   // guardrail / offroad
   railLat: RAIL_HALF - 0.55, railLatDamp: 0.35, railHitMin: 1.2, railLoss: 0.035, railKick: 0.22, railCool: 0.65,
   railScrapeDrag: 2.2,                                                    // wall-riding scrub on the mountain pass: leaning on the rail through a hairpin bleeds real speed
   railPeel: 20, railPeelTime: 1.0, peelSteerMax: 0.75,                    // wall peeling assist after rail contact so straightening frees the car (<0.5s)
-  offroadDrag: 0.8, offroadLatDamp: 2.5,                                  // shoulder drag (tau ~1.25s): clear penalty, never a sticky trap
+  offroadDrag: 1.1, offroadDragCap: 20, offroadLatDamp: 2.5,              // shoulder drag capped so 200+ km/h is not a wall but 60 km/h full throttle still bleeds
   // gearbox
   gearThresholds: Object.freeze([10, 20, 32, 46, 60]),
   gearRpmMin: 0.22, gearRpmSpan: 0.78, shiftTimer: 0.25, shiftRpm: 0.35,
@@ -2559,6 +2560,13 @@ function drawMinimap() {
 // ------------------------------------------------------------------ simulation
 function updateGearRpm(dt) {
   const vAbs = Math.abs(player.v);
+  if (player.v < -0.2) {
+    // reverse: low-rev map (HUD shows R), no redline scream
+    player.gear = 1;
+    player.shiftTimer = 0;
+    player.rpm = clamp(TUNE.gearRpmMin + 0.30 * clamp(vAbs / TUNE.revMax, 0, 1), 0, 1);
+    return;
+  }
   const th = TUNE.gearThresholds;
   let g = 1;
   if (player.v >= 0) {
@@ -2661,7 +2669,7 @@ function stepGame(dt) {
   const kNitro = wantNitro ? TUNE.nitroUpK : TUNE.nitroDownK;
   player.nitroPower += ((wantNitro ? 1 : 0) - player.nitroPower) * (1 - Math.exp(-kNitro * dt));
   if (player.nitroPower < 0.0005) player.nitroPower = 0;
-  player.nitroActive = player.nitroPower > 0.08;
+  player.nitroActive = player.nitroPower > 0.08 && !player.nitroLock;
   if (wantNitro) player.nitro = Math.max(0, player.nitro - dt * TUNE.nitroConsume);
   else player.nitro = Math.min(1, player.nitro + dt * TUNE.nitroRegen);
 
@@ -2690,7 +2698,7 @@ function stepGame(dt) {
       - (1 - player.throttle) * (1 - player.brake) * TUNE.engineBrake;
     if (player.handbrake) acc -= TUNE.hbDecel;
     // offroad drag only while actually on the shoulder (not while pinned to the guardrail); riding the rail scrubs speed gently
-    if (wasOffroad && !wasRailContact) acc -= v * TUNE.offroadDrag;
+    if (wasOffroad && !wasRailContact) acc -= Math.min(v * TUNE.offroadDrag, TUNE.offroadDragCap);
     if (wasRailContact) acc -= v * TUNE.railScrapeDrag;
     const nv = v + acc * dt;
     player.v = nv > 0 ? nv : 0;
@@ -2755,7 +2763,7 @@ function stepGame(dt) {
 
   // ---------------- guardrail: clamp lat, scrub only the into-wall component (no bounce), pulse feedback on scrapes
   // lateral clearance shrinks with yaw (drifting sideways swings the nose/tail toward the rail)
-  const yawEst = clamp(-(player.latV / 18 + player.drift * (Math.sign(player.latV) || Math.sign(player.steer) || 0) * 0.22), -0.38, 0.38);
+  const yawEst = driftVisualYaw(player, speedAbs);   // 护栏判定与视觉车头共用同一套偏角，不再隔空撞栏/穿模
   const railClear = Math.max(4.3, 6.86 - (Math.abs(Math.sin(yawEst)) * CAR_HALF_L + Math.abs(Math.cos(yawEst)) * CAR_HALF_W));
   if (Math.abs(player.lat) > railClear) {
     const side = player.lat > 0 ? 1 : -1;
@@ -3045,24 +3053,27 @@ function stepGame(dt) {
       const dz = Math.abs(ai.z - player.z);
       const dl = Math.abs(ai.lat - player.lat);
       if (dz < CONTACT_L && dl < CONTACT_W) {
-        // side contact: push both cars apart so their bodies never overlap (FA = full overlap clearance)
-        const push = Math.sign(player.lat - ai.lat) || Math.sign(player.steer) || -1;
+        // contact: small positional correction + velocity change; rear-end (same lane) never gets a sideways kick
+        const latDiff = player.lat - ai.lat;
+        const straight = Math.abs(latDiff) <= 0.35;      // directly behind/ahead in the same lane
+        const side = straight ? (Math.sign(player.steer) || (player.lat >= 0 ? 1 : -1)) : Math.sign(latDiff);
         const ov = CONTACT_W - dl, ovL = CONTACT_L - dz;
-        const sep = Math.min(ov * 0.62 + 0.10, 0.95);
-        const sepZ = Math.min(ovL * 0.55 + 0.05, 0.9);
-        player.lat += push * sep;
-        ai.lat -= push * sep;
+        const sep = straight ? 0 : Math.min(ov * 0.45 + 0.06, 0.35);
+        const sepZ = Math.min(ovL * 0.55 + 0.05, 0.8);
+        if (sep > 0) { player.lat += side * sep; ai.lat -= side * sep; }
         // longitudinal: whoever is behind is pushed back (slows), front car nudged forward
         const behindPlayer = player.z > ai.z;
-        if (behindPlayer) { player.z += sepZ; player.v *= 0.90; ai.v *= 0.96; }
-        else { ai.z -= sepZ; ai.v *= 0.90; player.v *= 0.96; }
-        player.latV = push * Math.max(3.5, player.latV * 0.5);
-        ai.latV = -push * 2.5;
-        ai.slip = clamp(ai.slip - push * 0.20, -0.30, 0.30);
-        state.shake = Math.max(state.shake, 0.45);
+        if (behindPlayer) { player.z += sepZ; player.v *= straight ? 0.94 : 0.90; ai.v *= 0.96; }
+        else { ai.z -= sepZ; ai.v *= 0.90; player.v *= straight ? 0.94 : 0.96; }
+        if (!straight) {
+          player.latV = side * Math.max(2.2, Math.abs(player.latV) * 0.5);
+          ai.latV = -side * 1.8;
+          ai.slip = clamp(ai.slip - side * 0.16, -0.30, 0.30);
+        }
+        state.shake = Math.max(state.shake, straight ? 0.35 : 0.45);
         state.crashHit++;
         const hf = player.hitFx;
-        hf.seq++; hf.kind = 2; hf.side = push; hf.strength = 1.0; hf.time = state.time;
+        hf.seq++; hf.kind = 2; hf.side = side; hf.strength = 1.0; hf.time = state.time;
         player.hitCool = 0.35;
         break;
       }
@@ -3351,7 +3362,7 @@ function updateScene(t, dt) {
   }
 
   // FOV: 46 + 12*smoothstep(0,70,v) + 6*nitroPower + 2*drift + nitro kick (+4, 0.2s) + throttle/accel surge
-  const surge = 5.5 * clamp(player.throttle, 0, 1) * smoothstep(8, 40, Math.max(0, player.v));
+  const surge = 2.0 * clamp(player.throttle, 0, 1) * smoothstep(8, 40, Math.max(0, player.v));
   const fovT = 46 + 12 * smoothstep(0, 70, vAbs) + 6 * np + 2 * driftN + cam.fovKick + surge;
   cam.fov += (fovT - cam.fov) * (1 - Math.exp(-16.0 * lagDt));
   camera.fov = clamp(cam.fov, 44, 84);
