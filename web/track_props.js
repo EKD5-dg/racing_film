@@ -116,7 +116,9 @@ function makeFlagAtlas() {
 }
 
 // 4x8 sign atlas (2048x2048, cells 512x256): 0-24 distance labels, 25-28 billboards, 29 right arrow, 30 left arrow, 31 FINISH
-function makeSignAtlas() {
+function makeSignAtlas(trackEn) {
+  const TRACK_EN = trackEn || 'MT. AKINA';
+  const TRACK_SHORT = TRACK_EN.replace(/^MT\.\s*/, '');
   const { c, g } = newCanvas(2048, 2048);
   const CW = 512, CH = 256;
   g.fillStyle = '#0c0d10'; g.fillRect(0, 0, 2048, 2048);
@@ -148,7 +150,7 @@ function makeSignAtlas() {
     g.fillStyle = grd; g.fillRect(0, 0, CW, CH);
     g.fillStyle = '#ffe9b0'; g.beginPath(); g.arc(CW * 0.78, CH * 0.72, 56, 0, 7); g.fill();
     g.fillStyle = 'rgba(20,14,40,0.65)'; g.beginPath(); g.moveTo(0, CH); g.lineTo(0, CH * 0.82); g.lineTo(CW * 0.22, CH * 0.66); g.lineTo(CW * 0.44, CH * 0.86); g.lineTo(CW * 0.62, CH * 0.74); g.lineTo(CW, CH * 0.9); g.lineTo(CW, CH); g.fill();
-    fitText(g, 'MT. AKINA', CW * 0.46, CH * 0.36, CW * 0.80, 112, 700, true, '#fff6e6', { c: '#4a1608', w: 12 });
+    fitText(g, TRACK_EN, CW * 0.46, CH * 0.36, CW * 0.80, 112, 700, true, '#fff6e6', { c: '#4a1608', w: 12 });
     fitText(g, 'DOWNHILL PASS', CW * 0.46, CH * 0.68, CW * 0.62, 42, 600, true, '#ffe08a', { c: '#3a1408', w: 7 });
   });
   // billboard 26: NITRO ZONE
@@ -171,7 +173,7 @@ function makeSignAtlas() {
     g.fillStyle = '#f2e2c2'; g.fillRect(0, 0, CW, CH);
     g.fillStyle = '#b8321c'; g.fillRect(0, 0, CW, 34); g.fillRect(0, CH - 34, CW, 34);
     g.fillStyle = '#1b1d24'; g.fillRect(0, 34, 42, CH - 68); g.fillRect(CW - 42, 34, 42, CH - 68);
-    fitText(g, 'AKINA GP', CW / 2, CH * 0.44, CW * 0.78, 112, 700, true, '#1b1d24', null);
+    fitText(g, TRACK_SHORT + ' GP', CW / 2, CH * 0.44, CW * 0.78, 112, 700, true, '#1b1d24', null);
     fitText(g, 'ROUND 7  ·  TOUGE CIRCUIT', CW / 2, CH * 0.74, CW * 0.72, 34, 600, true, '#8c2514', null);
   });
   // billboard 28: TURBO
@@ -184,7 +186,7 @@ function makeSignAtlas() {
     g.fillStyle = 'rgba(12,13,16,0.86)'; g.fillRect(70, 46, CW - 140, CH - 92);
     g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.strokeRect(70, 46, CW - 140, CH - 92);
     fitText(g, 'TURBO', CW / 2, CH * 0.44, CW * 0.62, 122, 700, true, '#fff4e0', null);
-    fitText(g, 'AKINA DOWNHILL SERIES', CW / 2, CH * 0.72, CW * 0.60, 34, 600, true, '#e8b52a', null);
+    fitText(g, TRACK_SHORT + ' DOWNHILL SERIES', CW / 2, CH * 0.72, CW * 0.60, 34, 600, true, '#e8b52a', null);
   });
   // 13: arrows right, 14: arrows left
   const arrowCell = (idx, dir) => {
@@ -315,6 +317,8 @@ export function createTrackProps(scene, opts) {
   const { roadFrame, terrainAt, sunDir, camera } = opts;
   const COURSE_LEN = opts.courseLen || 1920;      // start -> finish line (m)
   const GATE_Z = opts.gateZ || [];                // checkpoint gantry positions (shared with game.js)
+  const TRACK_EN = opts.trackEn || 'MT. AKINA';
+  const TRACK_SHORT = TRACK_EN.replace(/^MT\.\s*/, '');
 
   // private frame copy (roadFrame returns a shared object)
   const F = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, rx: 0, rz: 0, yaw: 0 };
@@ -342,7 +346,7 @@ export function createTrackProps(scene, opts) {
   const checkerMat = new THREE.MeshStandardMaterial({ map: makeCheckerTexture(), roughness: 0.52, metalness: 0.05, envMapIntensity: 0.6, side: THREE.DoubleSide });
   const lensMat = new THREE.MeshBasicMaterial({ color: 0x330806, fog: false });
   const flagAtlasTex = makeFlagAtlas();
-  const signAtlasTex = makeSignAtlas();
+  const signAtlasTex = makeSignAtlas(opts.trackEn);
   const signMat = new THREE.MeshBasicMaterial({ map: signAtlasTex, color: 0xffffff, side: THREE.DoubleSide, fog: true });
   signMat.color.setRGB(1.12, 1.06, 0.98);
   const standMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.3 });
@@ -512,6 +516,8 @@ export function createTrackProps(scene, opts) {
   for (let i = 0; i < DIST_BOARDS; i++) {
     const L = (i + 1) * 200;
     const z = -L;
+    if (L > COURSE_LEN - 30) continue;                          // no board right on the finish line
+    if (gantryZ.some((gz) => Math.abs(gz - z) < 12)) continue;  // no board stacked under a checkpoint gantry
     const f = frameAt(z);
     const lat = 8.75;
     const pg = new THREE.BoxGeometry(0.14, 3.0, 0.14);
@@ -880,7 +886,7 @@ export function createTrackProps(scene, opts) {
     { tex: makeFlareGlowTexture(), color: 0xffcf90, opacity: 0.58, scale: [1560, 1560], anc: true },
     { tex: makeFlareStreakTexture(), color: 0xffa24e, opacity: 0.60, scale: [4900, 470], anc: true },
     { tex: makeFlareGlowTexture(), color: 0xfff2d8, opacity: 0.72, scale: [540, 540], anc: true },
-    { tex: makeFlareRingTexture(), color: 0xffb070, opacity: 0.40, scale: [4.0, 4.0], anc: false },
+    { tex: makeFlareRingTexture(), color: 0xffb070, opacity: 0.14, scale: [4.0, 4.0], anc: true },
   ];
   const sprites = flareDefs.map((d) => {
     const m = new THREE.SpriteMaterial({

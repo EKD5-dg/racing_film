@@ -922,7 +922,7 @@ export const CHAPTERS = [
         { who: 'laozhou', text: '雨夜路滑。刹车点往后挪半米。', cond: { trust: '师承' } },
         { who: 'laozhou', text: '别追那台银车。他算的是你，不是你跑的路。', cond: { trust: '师承' } },
         { who: 'laozhou', text: '雨里别逞能。你欠的账我记着，车别撞散了。', cond: { trust: ['野路', '未定'] } },
-        { who: 'narrator', text: '〔选择：A 接受 / B 假意接受 / C 当场拒绝〕', cond: { yinDeal: '未定' } }
+        { who: 'narrator', text: '银狐在雨里等着你的回答。', cond: { yinDeal: '未定' } }
       ],
       choice: {
         id: 'yin_deal',
@@ -1165,7 +1165,7 @@ export const CHAPTERS = [
         { who: 'narrator', text: '台灯下，老周对着无线电，拿出那块停在 1:12.68 的旧码表。' },
         { who: 'laozhou', text: '你今晚一句都没问过。好，那我也不绕弯。要不要知道这台车原来是谁的？', cond: { asksEq: 0 } },
         { who: 'laozhou', text: '你问过 {asks} 次了。……这回我替你问：要不要知道这台车原来是谁的？', cond: { asksMin: 1 } },
-        { who: 'narrator', text: '〔选择：A 问 / B 不问〕' }
+        { who: 'narrator', text: '老周在等你的回答。' }
       ],
       choice: {
         id: 'name_asked',
@@ -1283,9 +1283,7 @@ export const CHAPTERS = [
           { who: 'laozhou', text: '车撞成这样，山不会让你碰那支笔。' },
           { who: 'laozhou', text: '倒回山顶。最后一趟，重跑。' },
           { who: 'narrator', text: '机台重新亮灯。雾没散。' },
-          { who: 'laozhou', text: '重来也算数。看路。' },
-          { who: 'narrator', text: '〔发车 1.8 s 后由隼按 4-02 说「山只认最快的手。」，此处不重复。〕' },
-          { who: 'narrator', text: '〔系统注：name_asked 已清回 null，新一趟赛前重新问名；账本保留；凯揭底若上一趟未在沟渠弯触发，本趟可再次触发。〕' }
+          { who: 'laozhou', text: '重来也算数。看路。' }
         ],
         choice: null,
         afterChoice: [],
@@ -1354,8 +1352,8 @@ export const ENDINGS = {
     aliasInput: false,
     signTemplate: '代刻：三号位 · 终章第 {N} 名',
     lines: [
-      { who: 'narrator', text: 'A 按钮上没有名字。你按下它，机台再问一遍：不能反悔。', cond: { nameAsked: false } },
-      { who: 'narrator', text: '落笔模块只亮着 A。B、C 置灰，底部小字：「名字是从你嘴里问出来的，账记在你头上：你得替他把这一行填上」。', cond: { nameAsked: true } },
+      { who: 'narrator', text: '你把手按在「代刻」上。机台停了一拍，像又问你一遍：不能反悔。', cond: { nameAsked: false } },
+      { who: 'narrator', text: '名字是从你嘴里问出来的，账记在你头上：你得替他把这一行填上。', cond: { nameAsked: true } },
       { who: 'player', text: '替他落款。' },
       { who: 'laozhou', text: '他的名字，叫阿屿。', cond: { nameAsked: false } },
       { who: 'narrator', text: '老周在碑前说出这个名字，当场记下一笔。', cond: { nameAsked: false } },
@@ -1380,8 +1378,8 @@ export const ENDINGS = {
       { who: 'narrator', text: '钥匙压在碑前石沿上，老周不递。', cond: [{ nameAsked: true, ledgerDirty: true }, { nameAsked: true, trust: ['野路', '未定'], ledgerClean: true }] },
       { who: 'laozhou', text: '要开，自己回来拿。', cond: { trust: ['野路', '未定'], ledgerClean: true } },
       { who: 'laozhou', text: '账没清，钥匙先搁这儿。你什么时候来拿，自己定。', cond: { ledgerDirty: true } },
-      { who: 'narrator', text: '〔结局 A · 代刻 · 守这一行〕', cond: { nameAsked: false } },
-      { who: 'narrator', text: '〔结局 A · 代刻 · 带终章第 {N} 名〕', cond: { nameAsked: true } },
+      { who: 'narrator', text: '结局 A · 代刻 · 守这一行', cond: { nameAsked: false } },
+      { who: 'narrator', text: '结局 A · 代刻 · 带终章第 {N} 名', cond: { nameAsked: true } },
       { who: 'narrator', text: '我把名字押在一行浅刻旁边。', cond: { pos: 1 } },
       { who: 'narrator', text: '我没跑第一，可这一行是我问出口、亲手填上的。', cond: { posNot: 1 } },
       { who: 'narrator', text: '从今晚起，山脚多一个守夜的人，少一个只想着下山的人。' }
@@ -1421,7 +1419,7 @@ export const ENDINGS = {
       { who: 'narrator', text: '钥匙压在碑前石沿上，老周不递。', cond: { ledgerDirty: true } },
       { who: 'laozhou', text: '账没清，钥匙先搁这儿。你什么时候来拿，自己定。', cond: { ledgerDirty: true } },
       { who: 'lan', text: '今晚人齐了。' },
-      { who: 'narrator', text: '〔结局 B · 落款 · 今夜最快〕' },
+      { who: 'narrator', text: '结局 B · 落款 · 今夜最快' },
       { who: 'narrator', text: '我把自己写在一行时间下面——山会记住我。' },
       { who: 'narrator', text: '直到下一夜有人跑得更快；而那一行空着，还是空的。' }
     ]
@@ -1446,7 +1444,7 @@ export const ENDINGS = {
       { who: 'narrator', text: '钥匙压在碑前石沿上，老周不递。', cond: { ledgerDirty: true } },
       { who: 'laozhou', text: '账没清，钥匙先搁这儿。你什么时候来拿，自己定。', cond: { ledgerDirty: true } },
       { who: 'lan', text: '山脚灯还亮着。' },
-      { who: 'narrator', text: '〔结局 C · 留白 · 等下一个〕' },
+      { who: 'narrator', text: '结局 C · 留白 · 等下一个' },
       { who: 'narrator', text: '我把笔放回原处——山脚灯还亮着，那一行还空着。' },
       { who: 'narrator', text: '等下一个够快、也肯落笔的人。' }
     ]
@@ -1458,11 +1456,11 @@ export const ENDINGS = {
     note: '山只认最快的手',
     rerunLabel: '再跑一趟（终章重来）',
     lines: [
-      { who: 'narrator', text: '落笔模块只显示空行：1:12.68　〔　　〕，下面一行小字：山只认最快的手。' },
+      { who: 'narrator', text: '碑上只剩那行空着名字的 1:12.68，下面一行小字：山只认最快的手。' },
       { who: 'narrator', text: '隼转身，没再看你。' },
       { who: 'narrator', text: '你问过 {asks} 次，却没在该问的时候问出口。', cond: { asksMin: 2 } },
-      { who: 'narrator', text: '〔结局 D · 空行 · 山只认最快的手〕' },
-      { who: 'narrator', text: '〔结算面板按钮：再跑一趟（终章重来）——点击后 attempts[4]+1，账本保留，name_asked 清回 null；回到 4-P 重新问名：可改选「问」（无论名次保底 A），也可继续「不问」再冲第 1〕' },
+      { who: 'narrator', text: '结局 D · 空行 · 山只认最快的手' },
+      { who: 'narrator', text: '山脚机台又亮起灯：再跑一趟，还来得及。' },
       { who: 'narrator', text: '山只认最快的手——今晚那只手不是我的。' },
       { who: 'narrator', text: '那一行还空着，像我后视镜里没追上的一段路。' }
     ]

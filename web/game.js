@@ -403,7 +403,7 @@ const TRACK = TRACK_DEFS[TRACK_ID];
 const COURSE_LEN = TRACK.len;      // start line -> finish line (m)
 // 经典赛道自由计时的两句风味台词（不改判定、不加目标；剧情模式固定秋名山）
 const TRACK_FLAVOR_MAP = {
-  akagi: { introWho: '老周', introPortrait: './assets/story/portrait_laozhou.jpg', intro: '赤城的下坡比秋名长，弯不急，心别急。', finishWho: '老周', finish: '到了。长弯没把你甩出去，算你有数。' },
+  akagi: { introWho: '老周', introPortrait: './assets/story/portrait_laozhou.jpg', intro: '赤城的长弯更密，弯不急，心别急。', finishWho: '老周', finish: '到了。长弯没把你甩出去，算你有数。' },
   myogi: { introWho: '岚', introPortrait: './assets/story/portrait_lan.jpg', intro: '妙义？弯多路窄，别把刹车当摆设。', finishWho: '老周', finish: '短是短，弯没少吃。' },
   irohazaka: { introWho: '凯', introPortrait: './assets/story/portrait_kai.jpg', intro: '伊吕波坂，两段发卡。别在第二个弯就掉头。', finishWho: '老周', finish: '发卡跑完了。手还稳吗？' },
 };
@@ -1196,15 +1196,15 @@ const GATE_LABELS = TRACK.gateLabels;
     const colGeo = new THREE.BoxGeometry(0.7, 7.5, 0.7);
     for (const side of [-1, 1]) {
       const c = new THREE.Mesh(colGeo, redSteel);
-      c.position.set(f.x + f.rx * side * 7.2, f.y + 3.75, f.z + f.rz * side * 7.2);
+      c.position.set(f.x + f.rx * side * 7.75, f.y + 3.75, f.z + f.rz * side * 7.75);
       c.rotation.y = f.yaw;
       scene.add(c);
       const st = new THREE.Mesh(new THREE.BoxGeometry(0.78, 2.2, 0.78), stripedMat);
-      st.position.set(f.x + f.rx * side * 7.2, f.y + 1.1, f.z + f.rz * side * 7.2);
+      st.position.set(f.x + f.rx * side * 7.75, f.y + 1.1, f.z + f.rz * side * 7.75);
       st.rotation.y = f.yaw;
       scene.add(st);
     }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(15.6, 1.0, 1.0), redSteel);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(16.8, 1.0, 1.0), redSteel);
     beam.position.set(f.x, f.y + 7.5, f.z); beam.rotation.y = f.yaw;
     scene.add(beam);
     const c = document.createElement('canvas'); c.width = 512; c.height = 128;
@@ -1764,7 +1764,7 @@ gradePass.uniforms.uRes.value.set(W * RENDER_SCALE, H * RENDER_SCALE);
 renderer.info.autoReset = false;
 
 // ------------------------------------------------------------------ procedural atmosphere & pooled particle FX
-const props = createTrackProps(scene, { roadFrame, terrainAt, sunDir: SUN_DIR, camera, courseLen: COURSE_LEN, gateZ: GATE_Z });
+const props = createTrackProps(scene, { roadFrame, terrainAt, sunDir: SUN_DIR, camera, courseLen: COURSE_LEN, gateZ: GATE_Z, trackEn: TRACK.en });
 const fxSys = createFx(scene);
 
 
@@ -2046,12 +2046,12 @@ const TUNE = Object.freeze({
   latSpeedLow: 13.5, latSpeedHigh: 11.5, latSpeedHiFrom: 22, latSpeedHiSpan: 30,
   hiSteerFrom: 22, hiSteerFalloff: 0.052,                    // at v>=45: aLat <= ~21 m/s^2
   // handbrake drift: cut drive, bleed speed, rear steps out; low lateral cap keeps the slide controllable
-  hbLatDamp: 3.0, hbLatAccelMul: 0.85, hbDecel: 5.5, hbLatSpeed: 7.5, hbDrive: 0.3,
-  driftUpK: 8, driftDownK: 2.4, driftMinV: 8.5, driftSlipOn: 9.5, driftSteerMin: 0.18,
+  hbLatDamp: 3.0, hbLatAccelMul: 0.85, hbDecel: 4.6, hbLatSpeed: 7.5, hbDrive: 0.3,
+  driftUpK: 8, driftDownK: 2.4, driftMinV: 6.5, driftSlipOn: 9.5, driftSteerMin: 0.18,
   driftRegripK: 2.4,                                         // how quickly grip returns after releasing the handbrake
   // guardrail / offroad
   railLat: RAIL_HALF - 0.55, railLatDamp: 0.35, railHitMin: 1.2, railLoss: 0.035, railKick: 0.22, railCool: 0.65,
-  railScrapeDrag: 2.2,                                                    // wall-riding scrub on the mountain pass: leaning on the rail through a hairpin bleeds real speed
+  railScrapeDrag: 2.2, railScrapeDragCap: 8,                              // wall-riding scrub capped at 8 m/s^2: firm, never an invisible wall at 200 km/h
   railPeel: 20, railPeelTime: 1.0, peelSteerMax: 0.75,                    // wall peeling assist after rail contact so straightening frees the car (<0.5s)
   offroadDrag: 1.1, offroadDragCap: 20, offroadLatDamp: 2.5,              // shoulder drag capped so 200+ km/h is not a wall but 60 km/h full throttle still bleeds
   // gearbox
@@ -2438,17 +2438,24 @@ for (let s = -40; s <= ROAD_RANGE + 20; s += 10) {
 {
   const w = minimap.width, h = minimap.height;
   const pad = MM_PAD + 6;
-  const sx = (w - pad * 2) / Math.max(1, MM_BX1 - MM_BX0);
-  const sz = (h - pad * 2) / Math.max(1, MM_BZ1 - MM_BZ0);
-  const k = Math.min(sx, sz);
   const cx = (MM_BX0 + MM_BX1) / 2, cz = (MM_BZ0 + MM_BZ1) / 2;
-  // map: x -> right, z -> down (finish at the top, start/grid at the bottom); uniform scale keeps corners true
-  var mmMapX = (x) => w / 2 + (x - cx) * k;
-  var mmMapY = (z) => h / 2 + (z - cz) * k;
+  const spanX = Math.max(1, MM_BX1 - MM_BX0), spanZ = Math.max(1, MM_BZ1 - MM_BZ0);
+  // tall narrow passes (Akagi/Myogi/Irohazaka) are drawn rotated 90 deg so the minimap uses its landscape canvas
+  var mmRot = spanZ > spanX * 1.25;
+  var mmMapX, mmMapY;
+  if (mmRot) {
+    const k = Math.min((w - pad * 2) / spanZ, (h - pad * 2) / spanX);
+    mmMapX = (x, z) => w / 2 - (z - cz) * k;
+    mmMapY = (x, z) => h / 2 + (x - cx) * k;
+  } else {
+    const k = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanZ);
+    mmMapX = (x, z) => w / 2 + (x - cx) * k;
+    mmMapY = (x, z) => h / 2 + (z - cz) * k;
+  }
   for (let i = 0; i < MM_N; i++) {
     const s = i * MM_STEP;
-    mmPX[i] = mmMapX(AK.X(s));
-    mmPY[i] = mmMapY(AK.Z(s));
+    mmPX[i] = mmMapX(AK.X(s), AK.Z(s));
+    mmPY[i] = mmMapY(AK.X(s), AK.Z(s));
   }
 }
 const mmBgGrad = mmCtx.createLinearGradient(0, 0, 0, minimap.height);
@@ -2477,17 +2484,17 @@ function drawMinimap() {
   // track: driven section highlighted in gold, remaining section translucent
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (ready) {
-    ctx.strokeStyle = 'rgba(255,210,30,0.92)'; ctx.lineWidth = 3.2;
+    ctx.strokeStyle = 'rgba(255,210,30,0.92)'; ctx.lineWidth = 4.2;
     ctx.beginPath(); ctx.moveTo(mmPX[0], mmPY[0]);
     for (let i = 1; i < MM_N; i++) ctx.lineTo(mmPX[i], mmPY[i]);
     ctx.stroke();
   } else {
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 3.2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 4.2;
     ctx.beginPath(); ctx.moveTo(mmPX[0], mmPY[0]);
     for (let i = 1; i < MM_N; i++) ctx.lineTo(mmPX[i], mmPY[i]);
     ctx.stroke();
     const last = iFull < MM_N ? iFull : MM_N - 1;
-    ctx.strokeStyle = '#ffd21e'; ctx.lineWidth = 3.2;
+    ctx.strokeStyle = '#ffd21e'; ctx.lineWidth = 4.2;
     ctx.shadowColor = 'rgba(255,190,40,0.85)'; ctx.shadowBlur = 6;
     ctx.beginPath(); ctx.moveTo(mmPX[0], mmPY[0]);
     for (let i = 1; i <= last; i++) ctx.lineTo(mmPX[i], mmPY[i]);
@@ -2537,11 +2544,11 @@ function drawMinimap() {
   for (let k = 0; k < aiN; k++) {
     const ai = aiCars[k];
     const fa = roadFrame(ai.z);
-    const ax = mmMapX(fa.x + fa.rx * ai.lat), ay = mmMapY(fa.z + fa.rz * ai.lat);
+    const ax = mmMapX(fa.x + fa.rx * ai.lat, fa.z + fa.rz * ai.lat), ay = mmMapY(fa.x + fa.rx * ai.lat, fa.z + fa.rz * ai.lat);
     const r = MM_RANK[k];
     const top = r <= 3;
     ctx.fillStyle = MM_RANK_COL[top ? r - 1 : 3];
-    ctx.beginPath(); ctx.arc(ax, ay, top ? 4.6 : 2.8, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(ax, ay, top ? 3.9 : 2.3, 0, 6.2832); ctx.fill();
     ctx.strokeStyle = 'rgba(6,8,12,0.85)'; ctx.lineWidth = top ? 1.6 : 1;
     ctx.stroke();
     if (top) {
@@ -2553,12 +2560,12 @@ function drawMinimap() {
   // player: oriented arrow at the car's actual world position and heading
   if (!ready) {
     const fp = roadFrame(player.z);
-    const px = mmMapX(fp.x + fp.rx * player.lat), py = mmMapY(fp.z + fp.rz * player.lat);
-    const ang = Math.atan2(-Math.cos(player.yaw), -Math.sin(player.yaw));
+    const px = mmMapX(fp.x + fp.rx * player.lat, fp.z + fp.rz * player.lat), py = mmMapY(fp.x + fp.rx * player.lat, fp.z + fp.rz * player.lat);
+    const ang = mmRot ? -player.yaw : Math.atan2(-Math.cos(player.yaw), -Math.sin(player.yaw));
     ctx.translate(px, py);
     ctx.rotate(ang);
     ctx.beginPath();
-    ctx.moveTo(7.5, 0); ctx.lineTo(-4.8, 4.6); ctx.lineTo(-2.4, 0); ctx.lineTo(-4.8, -4.6); ctx.closePath();
+    ctx.moveTo(6.4, 0); ctx.lineTo(-4.1, 3.9); ctx.lineTo(-2.1, 0); ctx.lineTo(-4.1, -3.9); ctx.closePath();
     ctx.fillStyle = '#ff4133';
     ctx.shadowColor = 'rgba(255,70,50,0.9)'; ctx.shadowBlur = 6;
     ctx.fill();
@@ -2703,15 +2710,20 @@ function stepGame(dt) {
     const v = player.v;
     const vmax = Math.min(TUNE.maxSpeed * 1.22, TUNE.maxSpeed + (TUNE.nitroSpeed - TUNE.maxSpeed) * player.nitroPower);
     const traction = TUNE.tractionBase + TUNE.tractionSpan * smoothstep(0, TUNE.tractionSpanV, v);
-    const drive = player.throttle * (TUNE.accel + (TUNE.accelNitro - TUNE.accel) * player.nitroPower) * traction
+    let drive = player.throttle * (TUNE.accel + (TUNE.accelNitro - TUNE.accel) * player.nitroPower) * traction
       * clamp((vmax + TUNE.vmaxSoftLead - v) / TUNE.vmaxSoftWindow, 0, 1)
       * (player.handbrake ? TUNE.hbDrive : 1);
+    // handbrake never accelerates: cap drive at what drag + handbrake decel will cancel (even with nitro)
+    if (player.handbrake) drive = Math.min(drive, TUNE.hbDecel + v * v * TUNE.drag + TUNE.rollRes);
     let acc = drive - player.brake * TUNE.brakeDecel - v * v * TUNE.drag - TUNE.rollRes
       - (1 - player.throttle) * (1 - player.brake) * TUNE.engineBrake;
     if (player.handbrake) acc -= TUNE.hbDecel;
     // offroad drag only while actually on the shoulder (not while pinned to the guardrail); riding the rail scrubs speed gently
-    if (wasOffroad && !wasRailContact) acc -= Math.min(v * TUNE.offroadDrag, TUNE.offroadDragCap);
-    if (wasRailContact) acc -= v * TUNE.railScrapeDrag;
+    if (wasOffroad && !wasRailContact) {
+      const offCap = player.throttle > 0.5 ? TUNE.offroadDragCap : TUNE.offroadDragCap / 3;
+      acc -= Math.min(v * TUNE.offroadDrag, offCap);
+    }
+    if (wasRailContact) acc -= Math.min(v * TUNE.railScrapeDrag, TUNE.railScrapeDragCap);
     const nv = v + acc * dt;
     player.v = nv > 0 ? nv : 0;
   } else {
@@ -2748,8 +2760,8 @@ function stepGame(dt) {
   let latAccel, latDamp, latCap;
   if (player.handbrake) {
     // rear grip drops: the slide builds smoothly, lasts longer and counter-steering catches it
-    latAccel = TUNE.latAccel * TUNE.hbLatAccelMul * speedFactor * (counterSteer ? 1.45 : 1);
-    latDamp = TUNE.hbLatDamp * (counterSteer ? 2.1 : 1);
+    latAccel = TUNE.latAccel * TUNE.hbLatAccelMul * speedFactor * (counterSteer ? 1.3 : 1);
+    latDamp = TUNE.hbLatDamp * (counterSteer ? 1.6 : 1);
     latCap = TUNE.hbLatSpeed + 2.5 * clamp(player.drift, 0, 1);
   } else {
     latAccel = TUNE.latAccel * speedFactor / (1 + Math.max(0, speedAbs - TUNE.hiSteerFrom) * TUNE.hiSteerFalloff)
@@ -2764,7 +2776,8 @@ function stepGame(dt) {
   // steering thrust + road-curvature centrifugal term: in a bend the car is carried toward the outside (-v|v|*kappa)
   // until steering counters it, so corners demand continuous steering input; reverse flips the sign with travel direction
   const curveAccel = -player.v * speedAbs * roadCurv(player.z) * TUNE.curveGrip;
-  player.latV += (player.steer * latAccel + curveAccel) * dt;
+  const steerMove = player.v < -0.5 ? -player.steer : player.steer;   // reversing flips steering direction
+  player.latV += (steerMove * latAccel + curveAccel) * dt;
   player.latV *= Math.exp(-latDamp * dt);
   if (wasOffroad && !wasRailContact) {
     // rough-shoulder lateral scrub, unless a post-rail peel is already carrying the car back toward the road center
@@ -2814,11 +2827,13 @@ function stepGame(dt) {
 
   // ---------------- drift state: handbrake or genuine rear-end slide builds drift, releasing decays it
   const slipActive = Math.abs(player.latV) > TUNE.driftSlipOn && Math.abs(player.steer) > TUNE.driftSteerMin;
-  const driftCond = speedAbs > TUNE.driftMinV && (player.handbrake || slipActive);
+  const hbSlideOn = player.handbrake && player.v > 0 && Math.abs(player.latV) > 1.2;   // straight handbrake = no drift meter
+  const driftCond = player.v > 0 && speedAbs > TUNE.driftMinV && (hbSlideOn || slipActive);
   let driftTarget = 0;
   if (driftCond) {
-    const depth = clamp((Math.abs(player.latV) - 6) / 4, 0, 1);
-    driftTarget = 0.35 + 0.45 * Math.min(1, Math.abs(player.steer)) + 0.20 * depth;
+    const depth = clamp((Math.abs(player.latV) - 4.5) / 4, 0, 1);
+    const latGain = clamp(Math.abs(player.latV) / 2.5, 0, 1);
+    driftTarget = (0.15 + 0.45 * Math.min(1, Math.abs(player.steer)) + 0.40 * depth) * latGain;
     if (counterSteer) driftTarget *= 0.55;
   }
   if (driftTarget > player.drift) player.drift += (driftTarget - player.drift) * (1 - Math.exp(-TUNE.driftUpK * dt));
@@ -3067,7 +3082,7 @@ function stepGame(dt) {
       if (dz < CONTACT_L && dl < CONTACT_W) {
         // contact: small positional correction + velocity change; rear-end (same lane) never gets a sideways kick
         const latDiff = player.lat - ai.lat;
-        const straight = Math.abs(latDiff) <= 0.35;      // directly behind/ahead in the same lane
+        const straight = Math.abs(latDiff) <= 0.6;       // directly behind/ahead in the same lane (no sideways kick)
         const side = straight ? (Math.sign(player.steer) || (player.lat >= 0 ? 1 : -1)) : Math.sign(latDiff);
         const ov = CONTACT_W - dl, ovL = CONTACT_L - dz;
         const sep = straight ? 0 : Math.min(ov * 0.45 + 0.06, 0.35);
@@ -3106,22 +3121,21 @@ function stepGame(dt) {
       const pW = SEP_W - dl, pZ = SEP_Z - dz;
       if (pW <= pZ) {
         let side = dlS > 1e-4 ? 1 : (dlS < -1e-4 ? -1 : ((A.prefSide || B.prefSide) || 1));
-        let m = pW * 0.5;
-        let latA = clamp(A.lat - side * m, -AI_TUNE.latHard, AI_TUNE.latHard);
-        let latB = clamp(B.lat + side * m, -AI_TUNE.latHard, AI_TUNE.latHard);
-        // give any clamped remainder to the other car
-        const gotA = (A.lat - latA) * side, needA = m;
-        if (gotA + 1e-4 < needA) latB = clamp(B.lat + side * (pW - gotA), -AI_TUNE.latHard, AI_TUNE.latHard);
-        const gotB = (latB - B.lat) * side;
-        if (gotB + 1e-4 < pW - gotA) latA = clamp(A.lat - side * (pW - gotB), -AI_TUNE.latHard, AI_TUNE.latHard);
+        // per-pass cap so multi-frame relaxation converges instead of teleporting 0.8 m in one frame
+        const aLim = A === player ? TUNE.railLat : AI_TUNE.latHard;
+        const bLim = B === player ? TUNE.railLat : AI_TUNE.latHard;
+        const m = Math.min(pW * 0.5, 0.12);
+        let latA = clamp(A.lat - side * m, -aLim, aLim);
+        let latB = clamp(B.lat + side * m, -bLim, bLim);
+        const gotA = (A.lat - latA) * side;
+        if (gotA + 1e-4 < pW * 0.5) latB = clamp(B.lat + side * (pW * 0.5 - gotA), -bLim, bLim);
         A.lat = latA; B.lat = latB;
       } else {
         // separate along z: front car (smaller z) nudged forward, rear car pushed back
         const front = dzS > 0 ? A : B, rear = dzS > 0 ? B : A;
-        const fShare = aIsPlayer ? 0.25 : 0.4;
-        front.z -= pZ * (1 - fShare) * 0.0;        // keep the leading car's progress; push the trailing car back
         rear.z += pZ;
-        // (kept explicit: only the trailing car moves so the leader is never shoved into the car ahead unduly)
+        // keep the speed honest: a car pinned behind another cannot show a higher speed than the leader
+        if (typeof rear.v === 'number' && typeof front.v === 'number') rear.v = Math.min(rear.v, front.v * 0.98);
       }
     };
     for (let k = 0; k < aiN; k++) {

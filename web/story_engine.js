@@ -2057,7 +2057,7 @@ function enterChapterCard(idx) {
   const goal = ch.goal || {};
   const goalText = [goal.label, goal.hint].filter(Boolean).join(' · ');
   setText('chapter-card-goal', goalText);
-  setText('chapter-card-reveal', ch.reveal || '');
+  setText('chapter-card-reveal', (ch.card && (ch.card.tagline || (ch.card.lines && ch.card.lines[0]))) || '');
   const ep = engine.epitaph;
   setText('chapter-card-epitaph', (ep && ep.text) ? (T('epitaphEchoPrefix', '山脚碑上留着上一夜的字：') + ep.text) : '');
   setText('chapter-card-start', T('chapterStart', '开始 · Enter'));
@@ -2394,6 +2394,9 @@ function updateEpiPreview() {
   const B = endingDef('B');
   const lines = [];
   const alias = epi.alias || '';
+  const bounds = endingBAliasBounds();
+  const alen = Array.from(alias).length;
+  if (!(alias.length > 0 && alen >= bounds.min && alen <= bounds.max)) { setText('epi-preview', ''); return; }
   const l2 = fmtText(B.line2Template || '{代号}　{Tfin} · 今夜最快', fmtCtx({ '代号': alias, Tfin: fmtTime(finishTime) }));
   lines.push(l2);
   if (ledgerDirtyNow()) lines.push('账未清：' + ledgerClauseText());
@@ -2453,7 +2456,7 @@ function enterEpitaph() {
     if (btnC) btnC.disabled = true;
     setText('epi-note', (ENDINGS && ENDINGS.D && ENDINGS.D.note) || '山只认最快的手');
     if (rerun) { rerun.hidden = false; if (rerun.classList) rerun.classList.add('show'); rerun.textContent = T('rerunD', '再跑一趟（终章重来）'); }
-    if (cta) { cta.textContent = T('rerunD', '再跑一趟（终章重来）'); if (cta.classList) cta.classList.add('interactive'); }
+    if (cta) { cta.textContent = ''; if (cta.classList) cta.classList.remove('interactive'); }
   } else {
     if (choices) { choices.hidden = false; if (choices.classList) choices.classList.add('show'); }
     if (rerun) { rerun.hidden = true; if (rerun.classList) rerun.classList.remove('show'); }
@@ -2641,7 +2644,7 @@ function enterDone() {
   applyEpitaphChrome();
   const ove = $('ov-epitaph');
   if (ove) { ove.hidden = false; if (ove.classList) ove.classList.add('show'); }
-  setText('epi-heading', T('epitaphHeading', '最后一行'));
+  setText('epi-heading', T('epitaphHeadingDone', '碑面'));
   const emptyEl = $('epi-empty-line');
   if (emptyEl) { if (emptyEl.style) emptyEl.style.display = 'none'; }
   const choices = $('epi-choices');
@@ -2788,6 +2791,7 @@ function handleBlockedKey(code) {
   const isEnter = (code === 'Enter' || code === 'NumpadEnter' || code === 'Space' || code === 'NumpadEnter');
   if (isEnter) {
     if (p === 'chapterCard') { startChapterFromCard(); return; }
+    if (p === 'done') { doNewGame(); return; }
     if (p === 'preRace' || p === 'postRace' || p === 'void' || p === 'ending') {
       if (dlg && dlg.active) advanceDialog();
       return;
@@ -3288,7 +3292,7 @@ export async function bootStory(gameApi) {
   if (save.chapter === 'ch4' || save.chapter === 'done') {
     if (save.ask) save.ask.name_asked = null;
   }
-  const isDone = (save.chapter === 'done');
+  let isDone = (save.chapter === 'done');
   let idx = isDone ? 0 : CHAPTERS.findIndex((c) => c && c.id === save.chapter);
   if (idx < 0) {
     idx = 0;
@@ -3297,14 +3301,15 @@ export async function bootStory(gameApi) {
   // 标题页章节选择：play.html?story=1&chapter=chN（只允许已解锁章节；ch0 永远可选）
   try {
     const urlChapter = new URLSearchParams(location.search).get('chapter');
-    if (urlChapter && !isDone) {
+    if (urlChapter) {
       const ui = CHAPTERS.findIndex((c) => c && c.id === urlChapter);
-      const open = ui === 0 || (Array.isArray(save.unlocked && save.unlocked.chapters)
+      const open = isDone || ui === 0 || (Array.isArray(save.unlocked && save.unlocked.chapters)
         && save.unlocked.chapters.includes(urlChapter));
       if (ui >= 0 && open) {
         idx = ui;
         save.chapter = urlChapter;
         engine.chapterIndex = ui;
+        isDone = false;
         persistSave();
       }
     }

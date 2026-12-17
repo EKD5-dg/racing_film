@@ -32,7 +32,7 @@ node server.js 8080 --open      # 默认 8080 端口，--open 自动打开浏览
 | `R` | 重新开始 |
 | `Enter` | 开始 / 重开 |
 
-HUD 包含：名次、计时、进度条（5000 m）、小地图（秋名山全景+发卡弯，横向布局）、速度/挡位/转速、氮气条、漂移指示、最佳成绩（本地 localStorage，键名以 `akina_` 开头，按赛道长度分键：`akina_best_5k` / `akina_best_5k_splits`）。
+HUD 包含：名次、计时、进度条（按所选赛道长度）、小地图（赛道全景 + 发卡弯；窄长赛道自动旋转 90° 适配）、速度/挡位/转速、氮气条、漂移指示、最佳成绩（本地 localStorage，键名以 `akina_` 开头，每条赛道独立：`akina_best_5k` / `akina_best_akagi_4k` / `akina_best_myogi_3k` / `akina_best_irohazaka_4k`）。
 
 ### 玩法要点
 
@@ -64,7 +64,11 @@ racing_film/
    ├─ qa_harness.js          无头 QA：puppeteer-core + Edge 加载游戏，跑全量断言并截图
    │
    ├─ main.js                电影短片场景（海岸夕阳、金门大桥、海面、棕榈等，视频管线专用）
-   ├─ index.html             电影短片 HUD/页面（非游戏）
+   ├─ index.html             标题页（剧情模式 / 自由计时 / 经典赛道 + 章节选择）
+   ├─ film.html              电影短片 HUD/页面（原 index.html）
+   ├─ story.js / story_engine.js  剧情模式数据与引擎（?story=1）
+   ├─ assets/                HDRI、PBR 贴图、树卡、剧情立绘/封面（CC0 + 生成）
+   ├─ tools/                 push_github_api.mjs（github.com 不通时走 REST API 推送）
    ├─ render.js              视频管线：本地起服务 → 无头 Edge 逐帧截图
    ├─ audio.py               视频声轨（程序化 PCM）
    ├─ mux.py                 ffmpeg 合帧 + 声轨 → mp4
@@ -74,7 +78,7 @@ racing_film/
    └─ .zcode-site/           ZCode Sites 部署 staging（静态站副本，勿手改）
 ```
 
-> 注意：`main.js / index.html / render.js / audio.py / mux.py` 是**视频短片**管线，游戏改动不需要也不应该改它们；可玩版是 `play.html + game.js + car_detail.js + fx.js + track_props.js + audio.js` 这一套。
+> 注意：`main.js / film.html / render.js / audio.py / mux.py` 是**视频短片**管线；可玩版是 `index.html + play.html + game.js + car_detail.js + fx.js + track_props.js + audio.js + story.js + story_engine.js` 这一套。
 
 ---
 
@@ -90,7 +94,8 @@ racing_film/
 ```bash
 cd web
 node qa_harness.js --mode quick    # 冒烟：加载无错、Enter 开赛、油门、重开
-node qa_harness.js --mode full     # 全量 22 项：倒车/手刹/漂移/氮气/挡位/自动驾驶完赛/HUD/截图…
+node qa_harness.js --mode full     # 22 项：倒车/手刹/漂移/氮气/挡位/自动驾驶完赛/HUD/截图…
+node qa_harness.js --mode story    # 剧情模式 31 项：章节卡→对话→选项→开赛→结算→存档
 node qa_harness.js --mode shots    # 自动跑一场并输出 qa_out/shot_*.jpg 供视觉检查
 ```
 
@@ -102,7 +107,7 @@ node qa_harness.js --mode shots    # 自动跑一场并输出 qa_out/shot_*.jpg 
 
 ```bash
 cd web
-node -e "const fs=require('fs'),p=require('path');for(const f of ['play.html','game.js','car_detail.js','fx.js','track_props.js','audio.js'])fs.copyFileSync(f,p.join('.zcode-site/stage/site',f));fs.copyFileSync('play.html','.zcode-site/stage/site/index.html');"
+node -e "const fs=require('fs'),p=require('path');for(const f of ['index.html','film.html','play.html','main.js','game.js','car_detail.js','track_props.js','fx.js','audio.js','story.js','story_engine.js'])fs.copyFileSync(f,p.join('.zcode-site/stage/site',f));"
 node "<zcode-site skill>/scripts/zcode-site.mjs" deploy .zcode-site/stage
 ```
 
@@ -121,11 +126,11 @@ python mux.py           # 合成 mp4（需要 ffmpeg；本机用 imageio_ffmpeg 
 ## 实现要点（维护提示）
 
 - **赛道参数化**：赛道以“弧长 s = -z”为参数，由曲率剖面 κ(s) 积分得到航向与 XY 坐标（`AK` 表）。`roadFrame(z)` 返回世界坐标 + 切线/右向量 + yaw；所有道具、护栏、地形、AI、相机都基于它。世界坐标 z 与赛道参数 z 不是一回事，新代码务必用 `roadFrame().x/.z`，不要直接拿 `player.z` 当世界 z。
-- **长度真值**：`COURSE_LEN = 5000` 是唯一长度来源；终点 `FINISH_Z/ROAD_RANGE`、AI 弯速曲线、`aiCurvRaw` 夹取、地形/道路/护栏/树木/山脊范围、`track_props` 的终点门架/距离牌/广告牌/弯道诱导牌/看台、HUD 进度条刻度与文案都由它派生。加长赛道只需改 `AK` 里的 bend 列表、海拔剖面和 `COURSE_LEN`，再在 `GATE_Z` 里补 checkpoint；地形网格行列数按赛道包围盒自适应（`~9 m × 4.5 m`）。`nearestRoad` 采用“粗扫每 4 个采样点 + ±10 点精扫”，避免长赛道远角处退化成全量遍历。
+- **长度真值**：`COURSE_LEN = TRACK_DEFS[TRACK_ID].len`（默认秋名山 5000，`?track=akagi|myogi|irohazaka` 切换赛道）是唯一长度来源；终点 `FINISH_Z/ROAD_RANGE`、AI 弯速曲线、`aiCurvRaw` 夹取、地形/道路/护栏/树木/山脊范围、`track_props` 的终点门架/距离牌/广告牌/弯道诱导牌/看台、HUD 进度条刻度与文案都由它派生。换赛道只需在 `TRACK_DEFS` 里改 bend 列表、坡度剖面和长度（门架自动派生或显式给 `gateZ`）；地形网格行列数按赛道包围盒自适应（约 6–7 m × 3.6–4.8 m，上限 700 行）。`nearestRoad` 采用“粗扫每 4 个采样点 + ±10 点精扫”，避免长赛道远角处退化成全量遍历。
 - **地形**：以最近赛道点高度为基底的高度场（x/z 网格），在路肩处下挖形成路基，远处叠加 fbm 形成山坡；两侧种植针叶树 + 秋色阔叶树（实例化，LOD 近/远两级）。
 - **碰撞**：玩家/相机与护栏用“车身姿态感知净空”（甩尾时收窄横移极限）；车与车用真实包围盒（4.66 × 2.12 m）做对称位置修正，先横向后纵向，多趟迭代，保证车群拥挤时也不穿模。
 - **相机**：追尾相机取赛道中心线后方 `roadFrame(player.z + cam.dist)` 的位置，在发卡弯中跟着弯走，不会切进山体/护栏；FOV 随速度/氮气/漂移变化。
-- **渲染**：composer 以 0.64 分辨率渲染（`RENDER_SCALE`）再上采样到全屏，控制集成显卡帧率；Bloom + 调色 + 色差 + 速度线全部在 `game.js` 的 gradePass 中。
+- **渲染**：composer 以 0.8 分辨率渲染（`RENDER_SCALE`）再上采样到全屏，控制集成显卡帧率；Bloom + 调色 + 色差 + 速度线全部在 `game.js` 的 gradePass 中。
 - **声音**：`audio.js` 纯 WebAudio 合成，第一次按键后解锁；可用页面右下角按钮静音/暂停。
 
 ## 已知限制

@@ -128,14 +128,14 @@
     <a class="mode free" href="play.html">
       <div class="tag">TIME ATTACK</div>
       <h2>自由计时</h2>
-      <p>全段 0 → 5000 M，八台 AI 同场。只认秒表，不问名字。</p>
+      <p>全段 0 → 5000 M，八车同场。只认秒表，不问名字。</p>
       <span class="go">直接下山 →</span>
     </a>
   </section>
 
   <section class="tracks">
     <h3>经典赛道 · CLASSIC PASSES</h3>
-    <p class="tracks-note">经典赛道为自由计时，各有两句风味台词；剧情模式固定使用秋名山。</p>
+    <p class="tracks-note">经典赛道为自由计时，赤城 / 妙义 / 伊吕波坂各配开场与冲线台词；剧情模式固定使用秋名山。</p>
     <div class="track-grid">
       <a class="track" href="play.html">
         <span class="ten">MT. AKINA</span>
@@ -176,19 +176,23 @@
 import { CHAPTERS } from './story.js';
 
 const KEY = 'akina_story_v1';
-function loadSave() {
+const EPI_KEY = 'akina_story_epitaph';
+function loadJson(key) {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const raw = JSON.parse(localStorage.getItem(key) || 'null');
     if (raw && raw.version === 1) return raw;
   } catch (err) { /* ignore corrupt save */ }
   return null;
 }
-const save = loadSave();
+const save = loadJson(KEY);
+const isDone = !!save && save.chapter === 'done';
 const unlocked = new Set(
   save && save.unlocked && Array.isArray(save.unlocked.chapters) ? save.unlocked.chapters : ['ch0'],
 );
+if (isDone) CHAPTERS.forEach((c) => unlocked.add(c.id));
 unlocked.add('ch0');
 const current = save && save.chapter;
+if (current && CHAPTERS.some((c) => c.id === current)) unlocked.add(current);
 const list = document.getElementById('chapterList');
 
 CHAPTERS.forEach((c, i) => {
@@ -211,10 +215,16 @@ CHAPTERS.forEach((c, i) => {
 });
 
 if (save) {
-  const c = CHAPTERS.find((ch) => ch.id === current);
-  document.getElementById('storyState').textContent = c
-    ? `继续 · ${c.fullTitle}${c.id === 'ch4' ? ' · 终章' : ''}`
-    : '从序章开始。';
+  const stateEl = document.getElementById('storyState');
+  if (isDone) {
+    const ep = loadJson(EPI_KEY);
+    stateEl.textContent = ep && typeof ep.text === 'string' && ep.text
+      ? `已通关 · 碑上刻着：${ep.text}`
+      : '已通关 · 可重玩任意章节';
+  } else {
+    const c = CHAPTERS.find((ch) => ch.id === current);
+    stateEl.textContent = c ? `继续 · ${c.fullTitle}` : '从序章开始。';
+  }
 }
 </script>
 </body>
