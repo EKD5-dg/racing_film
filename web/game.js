@@ -2898,7 +2898,7 @@ function stepGame(dt) {
     const drv = ai.drv;
     const corridor = drv.corridor;
     const passOffset = drv.passOffset;
-    const yieldClosing = AI_TUNE.yieldClosing * drv.yieldBias;
+    const yieldClosing = AI_TUNE.yieldClosing / Math.max(0.2, drv.yieldBias);   // bigger yieldBias = yields to smaller closing speeds (more yielding)
 
     // ---- lateral target: race line + bias, persistent pass, side-by-side guard, or yield
     let target = clamp(aiLine(ai.z, drv) + drv.bias, -AI_TUNE.lineTotalClamp, AI_TUNE.lineTotalClamp);
@@ -3083,8 +3083,10 @@ function stepGame(dt) {
         rb = 1 + AI_TUNE.rubberFast * relK;
       }
       const launch = smoothstep(0, drv.launchRamp, state.time);
-      const vCorner = cornerSpeedAtArr(ai.csV, ai.z);
       let vTarget = drv.vmax * rb * launch;
+      // deterministic form wobble applies to straight-line pace only (corner cap below must stay exact)
+      vTarget *= 1 + drv.wobble * Math.sin(state.time * drv.wobbleF + ai.index * 1.7) * smoothstep(2, 9, state.time);
+      const vCorner = cornerSpeedAtArr(ai.csV, ai.z);
       if (vCorner < vTarget) vTarget = vCorner;
       if (relK > 0 && player.v > 0) {
         // relative pace floor: ties a chasing AI's target speed to the player's actual speed (bounded)
@@ -3093,8 +3095,6 @@ function stepGame(dt) {
         if (relTarget > vTarget) vTarget = relTarget;
       }
       if (blocked) vTarget *= AI_TUNE.blockFactor;
-      // deterministic form wobble: erratic drivers drift a little, calculative drivers are metronomes
-      vTarget *= 1 + drv.wobble * Math.sin(state.time * drv.wobbleF + ai.index * 1.7) * smoothstep(2, 9, state.time);
       ai.v += (vTarget - ai.v) * (1 - Math.exp(-drv.accelK * dt));
       if (ai.v < 0) ai.v = 0;
     }

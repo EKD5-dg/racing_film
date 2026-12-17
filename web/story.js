@@ -688,7 +688,7 @@ export const CHAPTERS = [
     },
     reveal: '事实：第一次站在山脚终点，第一次亲眼看见空碑；岚在 3750 m 亮出秘密。',
     predYin: 57.50,
-    thresholdTol: 0.5,
+    thresholdTol: 1.0,   // widened from 0.5: AI traffic/rubber band shifts Silver's actual run ~0.2-0.6s
     thresholds: null,
     preRace: {
       id: '2-P',
