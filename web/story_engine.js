@@ -1992,7 +1992,25 @@ function finishScene() {
 // ============================================================================
 // 9. 章节流程：chapterCard → preRace → racing → settlement → postRace / ch4 → chapterCard
 // ============================================================================
-function hideGoal() { setShow('story-goal', false); }
+function updateGoalBudget() {
+  const el = document.getElementById('story-goal-budget');
+  if (!el) return;
+  const ch = currentChapter();
+  const fr = (ch && ch.failRule) || {};
+  const max = Number(fr.railHitMax);
+  if (!(max > 0)) { if (el.textContent) el.textContent = ''; if (el.className) el.className = ''; return; }
+  const st = (api() && api().state) || {};
+  const n = Number(st.railHit) || 0;
+  const txt = '重撞 ' + n + ' / ' + max + (n >= max - 1 ? ' · 再撞就作废' : '');
+  if (el.textContent !== txt) el.textContent = txt;
+  const cls = n >= max - 1 ? 'warn' : '';
+  if (el.className !== cls) el.className = cls;
+}
+function hideGoal() {
+  setShow('story-goal', false);
+  const b = document.getElementById('story-goal-budget');
+  if (b) { b.textContent = ''; b.className = ''; }
+}
 function hideVoidCard() { setShow('story-void-card', false); setText('story-void-sub', ''); }
 function hideOverlayAll() {
   const ov = $('overlay');
@@ -2171,6 +2189,7 @@ function launchRace() {
   setShow('story-goal', true);
   setText('story-goal-label', (ch.goal && ch.goal.label) || '');
   setText('story-goal-sub', (ch.goal && ch.goal.hint) || '');
+  updateGoalBudget();
 }
 
 // ---- 作废 / 手动重开（contract §4.3） ----
@@ -2719,6 +2738,7 @@ function tickCore(dt, meta) {
   // racing：事件 → 边沿 → 触发 → 选项倒计时 → 作废判定
   if (engine.phase === 'racing' && run) {
     processRacingTick(d);
+    if (engine.phase === 'racing') updateGoalBudget();
     if (engine.phase === 'racing' && engine.run === run && run.choiceActive) {
       tickRaceChoice(d);
     }

@@ -464,6 +464,9 @@
   #story-goal-label { font-size:13px; font-weight:800; font-style:italic; letter-spacing:2.2px; color:#ffd21e; text-shadow:0 0 12px rgba(255,210,30,.35), 0 1px 6px rgba(0,0,0,.6); }
   #story-goal-sub { margin-top:3px; font-size:12px; font-weight:600; letter-spacing:.6px; line-height:1.45; color:#eef2f8; opacity:.88; text-shadow:0 1px 6px rgba(0,0,0,.6); }
   #story-goal-sub:empty { display:none; }
+  #story-goal-budget { margin-top:5px; font-size:11.5px; font-weight:700; letter-spacing:.8px; color:#ffd21e; opacity:.95; text-shadow:0 1px 6px rgba(0,0,0,.6); }
+  #story-goal-budget:empty { display:none; }
+  #story-goal-budget.warn { color:#ff7a4a; }
 
   /* ---------------------------------------------------------- ch4 final-100m silence narration card (not a radio line, no avatar) */
   #silence-card { position:absolute; left:50%; top:228px; transform:translateX(-50%); z-index:20; display:none; pointer-events:none; box-sizing:border-box;
@@ -657,7 +660,7 @@
     <div id="choice-timer"><div id="choice-timer-fill"></div></div>
   </div>
 
-  <div id="story-goal"><div id="story-goal-label"></div><div id="story-goal-sub"></div></div>
+  <div id="story-goal"><div id="story-goal-label"></div><div id="story-goal-sub"></div><div id="story-goal-budget"></div></div>
 
   <div id="silence-card" role="status"><div id="silence-card-text"></div></div>
 

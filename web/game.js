@@ -2036,7 +2036,7 @@ const TUNE = Object.freeze({
   driftUpK: 8, driftDownK: 2.4, driftMinV: 12, driftSlipOn: 9.5, driftSteerMin: 0.18,
   driftRegripK: 2.4,                                         // how quickly grip returns after releasing the handbrake
   // guardrail / offroad
-  railLat: RAIL_HALF - 0.55, railLatDamp: 0.35, railHitMin: 1.2, railLoss: 0.035, railKick: 0.22, railCool: 0.22,
+  railLat: RAIL_HALF - 0.55, railLatDamp: 0.35, railHitMin: 1.2, railLoss: 0.035, railKick: 0.22, railCool: 0.65,
   railScrapeDrag: 2.2,                                                    // wall-riding scrub on the mountain pass: leaning on the rail through a hairpin bleeds real speed
   railPeel: 20, railPeelTime: 1.0, peelSteerMax: 0.75,                    // wall peeling assist after rail contact so straightening frees the car (<0.5s)
   offroadDrag: 0.8, offroadLatDamp: 2.5,                                  // shoulder drag (tau ~1.25s): clear penalty, never a sticky trap
