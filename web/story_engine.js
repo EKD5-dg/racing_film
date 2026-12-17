@@ -2716,8 +2716,20 @@ function doNewGame() {
 // ============================================================================
 // 11. tick 主循环（storyClock 唯一计时）
 // ============================================================================
+let modalInertOn = false;
+function syncModalInert() {
+  const on = isBlockingState();
+  if (on === modalInertOn) return;
+  modalInertOn = on;
+  if (typeof document === 'undefined') return;
+  for (const sel of ['#buttons', '#speedwrap', '#minimap', '#hint', '#toast']) {
+    const el = document.querySelector(sel);
+    if (el) { try { el.inert = on; } catch (err) { /* ignore */ } }
+  }
+}
 function tickCore(dt, meta) {
   if (!engine) return;
+  syncModalInert();
   let d = Number(dt);
   if (!isFinite(d) || d < 0) d = 0;
   engine.clock += d;
@@ -3360,5 +3372,6 @@ export async function bootStory(gameApi) {
   }
   engine.booted = true;
   if (storyHook) storyHook.ready = true;
+  syncModalInert();
   return engine;
 }

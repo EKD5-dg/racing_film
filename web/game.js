@@ -2340,7 +2340,7 @@ function resetRace(opts) {
   player.z = PLAYER_START_Z; player.lat = PLAYER_START_LAT; player.latV = 0; player.v = 0; player.yaw = 0;
   player.throttle = 0; player.brake = 0; player.steer = 0;
   player.nitro = 0.78; player.nitroPower = 0; player.nitroActive = false; player.nitroLock = false;
-  player.offroad = false; player.hitCool = 0; player.railCool = 0; player.railPeelT = 0; player.railOffT = 0;
+  player.offroad = false; player.hitCool = 0; player.railCool = 0; player.railPeelT = 0; player.railOffT = 1;
   player.gear = 1; player.rpm = 0; player.shiftTimer = 0;
   player.drift = 0; player.handbrake = false; player.hbSlide = 0;
   player.reversing = false; player.revHold = 0;
@@ -3090,7 +3090,7 @@ function stepGame(dt) {
         const ov = CONTACT_W - dl, ovL = CONTACT_L - dz;
         const sep = straight ? 0 : Math.min(ov * 0.45 + 0.06, 0.35);
         const sepZ = Math.min(ovL * 0.55 + 0.05, 0.8);
-        if (sep > 0) { player.lat += side * sep; ai.lat -= side * sep; }
+        if (sep > 0) { player.lat = clamp(player.lat + side * sep, -railClear, railClear); ai.lat -= side * sep; }
         // longitudinal: whoever is behind is pushed back (slows), front car nudged forward
         const behindPlayer = player.z > ai.z;
         if (behindPlayer) { player.z += sepZ; player.v *= straight ? 0.94 : 0.90; ai.v *= 0.96; }

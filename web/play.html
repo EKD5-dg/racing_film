@@ -36,7 +36,7 @@
 
   /* ============================================================ top-center: course progress */
   #progwrap { position:absolute; left:50%; top:16px; transform:translateX(-50%); width:660px; text-align:center; padding:5px 14px 6px; box-sizing:border-box; border-radius:12px; background:linear-gradient(180deg, rgba(6,8,12,.42), rgba(6,8,12,.12)); }
-  html.story-prerace #speedwrap, html.story-prerace #posblock, html.story-prerace #progwrap, html.story-prerace #minimap, html.story-prerace #toast { visibility:hidden !important; }
+  html.story-prerace #speedwrap, html.story-prerace #posblock, html.story-prerace #progwrap, html.story-prerace #minimap, html.story-prerace #toast, html.story-prerace #startlights { visibility:hidden !important; }
   #progtext { font-size:16px; font-weight:700; font-style:italic; letter-spacing:2.2px; opacity:.95; text-shadow:0 1px 8px rgba(0,0,0,.65); }
   #progbar { margin-top:9px; height:8px; border-radius:5px; background:rgba(8,10,14,.55); border:1px solid rgba(255,255,255,.22);
              position:relative; box-shadow:0 3px 12px rgba(0,0,0,.35), inset 0 1px 3px rgba(0,0,0,.65); }
@@ -567,10 +567,11 @@
     text-shadow:0 2px 12px rgba(0,0,0,.6); }
   #mobile-notice { display:none; position:fixed; inset:0; z-index:200; background:rgba(5,7,11,.95); color:#f2f4f8; font-family:"Bahnschrift","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; text-align:center; padding:28px 22px; box-sizing:border-box; }
   #mobile-notice.show { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; }
+  #mobile-notice.show ~ #stage { display:none; }
   #mobile-notice h2 { margin:0; font-size:22px; color:#ffd21e; letter-spacing:.08em; }
   #mobile-notice p { margin:0; font-size:14px; line-height:1.7; color:rgba(255,255,255,.75); max-width:340px; }
   #mobile-notice a { margin-top:8px; color:#0b0d11; background:#ffd21e; padding:10px 22px; border-radius:10px; font-weight:700; text-decoration:none; }
-  @media (max-width: 1400px) {
+  @media (max-width: 1600px) {
     #story-goal-label { font-size: 18px; }
     #story-goal-sub { font-size: 16px; }
     #story-goal-budget { font-size: 16px; }
@@ -590,7 +591,7 @@
 </head>
 <body>
 <div id="mobile-notice"><h2>请使用桌面键鼠游玩</h2><p>本作目前只支持键盘（WASD / Space / Shift / R），手机端暂未提供触屏驾驶。</p><a href="index.html">返回标题页</a></div>
-<script>try{if((matchMedia('(pointer: coarse)').matches||'ontouchstart' in window)&&Math.min(innerWidth,innerHeight)<720)document.getElementById('mobile-notice').classList.add('show');}catch(e){}</script>
+<script>try{if(matchMedia('(pointer: coarse)').matches&&Math.min(screen.width||innerWidth,screen.height||innerHeight)<720)document.getElementById('mobile-notice').classList.add('show');}catch(e){}</script>
 <div id="stage">
   <div id="story-atmo" aria-hidden="true"><div class="atmo-tint"></div><div class="atmo-fog"></div><div class="atmo-rain"></div></div>
   <div id="hud">
