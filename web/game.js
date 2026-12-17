@@ -2005,10 +2005,10 @@ function roadCurv(z) {
 function driftVisualYaw(p, speedAbs) {
   const slip = Math.atan2(p.latV, Math.max(6, speedAbs));
   const dir = Math.sign(p.latV) || Math.sign(p.steer) || 0;
-  const driftYaw = p.drift * dir * (0.26 + 0.20 * Math.min(1, speedAbs / 35));
+  const driftYaw = p.drift * dir * (0.30 + 0.22 * Math.min(1, speedAbs / 35));
   const steerYaw = p.steer * 0.05 * (1 - p.drift);
-  const limit = 0.16 + 0.44 * p.drift;
-  return clamp(-(slip * (0.55 + 0.55 * p.drift) + steerYaw + driftYaw), -limit, limit);
+  const limit = 0.16 + 0.50 * p.drift;
+  return clamp(-(slip * (0.55 + 0.65 * p.drift) + steerYaw + driftYaw), -limit, limit);
 }
 
 // ------------------------------------------------------------------ handling tune (all fixed constants -> deterministic stepGame)
@@ -3304,10 +3304,11 @@ function updateScene(t, dt) {
   // the lateral look offset is eased so the camera lags and exposes the slide angle during drifts
   const lookDist = 13.0 + 3.0 * smoothstep(0, 68, vAbs);
   const driftN = clamp(player.drift || 0, 0, 1);
-  const wHead = 0.35 + 0.25 * driftN;
-  // pan a little further toward the car when it hugs a guardrail so contacts stay in frame
-  const wLat = wHead + 0.20 * smoothstep(3.0, 6.0, Math.abs(player.lat));
-  const lookLatT = clamp(wLat * (player.lat + Math.sin(-yawOff) * lookDist), -4.4, 4.4);
+  // 甩尾时镜头不要跟着车头转：只轻微跟随车身横移，把车头相对路面的偏角留在画面里（否则甩尾角会被镜头抵消）
+  const inDrift = smoothstep(0.15, 0.7, driftN);
+  const wLat = lerp(0.35, 0.16, inDrift) + 0.20 * smoothstep(3.0, 6.0, Math.abs(player.lat));
+  const wYaw = lerp(0.30, 0.04, inDrift);
+  const lookLatT = clamp(wLat * player.lat + wYaw * Math.sin(-yawOff) * lookDist, -4.4, 4.4);
   cam.lookLat += (lookLatT - cam.lookLat) * (1 - Math.exp(-5.0 * lagDt));
 
   // impact pulses (guardrail / car contact) add a 0.12 s shock on top of state.shake
