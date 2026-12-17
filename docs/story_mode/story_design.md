@@ -202,6 +202,8 @@
 
 > **仍待人类试玩确认**：上述为自动司机标定，不是手感结论；ch1 880 m / ch2 1780 m 翻趟格的起步与 4 秒选项操作舒适度，需要在实现后由人类与 QA 实测。`1:12.68` 是否可能被高手在线内打破，本版未证实，按传说纪录处理。
 
+> **实现更新注记（2026-12-18）**：AI 车手速度/性格已由 `web/game.js` 的 `AI_DRIVERS` 驱动（vmax / cornerLat / 起步 / 走线 / 让车意愿各不相同）；本文档与各章引用的旧 `AI_TUNE.baseVmax`（60.2–64.4）及"全场最低/第 5/第 4"等排名仅供设计参考，实际以 `AI_DRIVERS` 为准。
+
 ## 3. 角色圣经
 
 > 立绘全部沿用 `web/assets/story/` 现有素材，不换立绘、不新增角色立绘。标题 CG 为 `cover.jpg`；五名角色立绘为 `portrait_laozhou.jpg`、`portrait_kai.jpg`、`portrait_lan.jpg`、`portrait_yinhu.jpg`、`portrait_sun.jpg`。立绘只在 DOM 对话与无线电字幕旁作半身/头像使用，不参与判定。

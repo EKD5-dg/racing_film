@@ -523,7 +523,7 @@ export const CHAPTERS = [
           kind: 'side',
           lines: [
             { who: 'narrator', text: '蓝车停在首排。金色细条、高直柱尾翼、贯穿尾灯。' },
-            { who: 'laozhou', text: '凯的极速全场最低，却总在第一个到弯心。他靠的不是快，是不错。' }
+            { who: 'laozhou', text: '凯的极速并不占优，却总在第一个到弯心。他靠的不是快，是不错。' }
           ]
         }
       ]
@@ -688,7 +688,7 @@ export const CHAPTERS = [
     },
     reveal: '事实：第一次站在山脚终点，第一次亲眼看见空碑；岚在 3750 m 亮出秘密。',
     predYin: 57.50,
-    thresholdTol: 1.0,   // widened from 0.5: AI traffic/rubber band shifts Silver's actual run ~0.2-0.6s
+    thresholdTol: 0.5,
     thresholds: null,
     preRace: {
       id: '2-P',

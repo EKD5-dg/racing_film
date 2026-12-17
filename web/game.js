@@ -2184,7 +2184,7 @@ const aiCars = AI_COLORS.map((color, i) => {
     bias: drv.bias,
     prefSide: i % 2 === 0 ? 1 : -1,
     targetLat: AI_LANES[i],
-    passSide: 0, passTarget: -2,
+    passSide: 0, passTarget: -2, avoidT: 0, avoidSide: 1,
     finished: false, finishTime: 0,
   };
 });
@@ -2375,7 +2375,7 @@ function resetRace(opts) {
     ai.z = AI_GRID_Z[i];
     ai.lat = AI_LANES[i]; ai.latV = 0; ai.accelLat = 0; ai.roll = 0; ai.slip = 0;
     ai.targetLat = AI_LANES[i];
-    ai.passSide = 0; ai.passTarget = -2;
+    ai.passSide = 0; ai.passTarget = -2; ai.avoidT = 0; ai.avoidSide = 1;
     ai.v = 0;
     ai.finished = false; ai.finishTime = 0;
   });
@@ -3030,7 +3030,8 @@ function stepGame(dt) {
         const pDzB = player.z - ai.z;
         const pCloseB = player.v - ai.v;
         const pYLook = Math.min(AI_TUNE.yieldFar, AI_TUNE.yieldLook + (pCloseB > 0 ? pCloseB * AI_TUNE.yieldLead : 0));
-        if (pDzB > 0 && pDzB < pYLook && pCloseB > yieldClosing && Math.abs(player.lat - ai.lat) < corridor) {
+        const pNearContact = pDzB > 0 && pDzB < 7.5 && pCloseB > 0.3 && Math.abs(player.lat - ai.lat) < 2.0;
+        if (pDzB > 0 && pDzB < pYLook && (pCloseB > yieldClosing || pNearContact) && Math.abs(player.lat - ai.lat) < corridor) {
           threatFound = true; threatLat = player.lat; threatIsPlayer = true; bestBehindDz = pDzB;
         }
         for (let j = 0; j < aiN; j++) {
@@ -3053,6 +3054,12 @@ function stepGame(dt) {
           target = clamp(passLat, -AI_TUNE.latMax, AI_TUNE.latMax);
         }
       }
+    }
+
+    // after a contact the car keeps a wide berth from the player for a moment (no cutting straight back across)
+    if (ai.avoidT > 0) {
+      ai.avoidT = Math.max(0, ai.avoidT - dt);
+      if (Math.abs(player.z - ai.z) < 14) target = clamp(player.lat + (ai.avoidSide || 1) * 3.0, -AI_TUNE.latMax, AI_TUNE.latMax);
     }
 
     // ---- lateral motion: at most 3.5 m/s toward the target
@@ -3121,6 +3128,13 @@ function stepGame(dt) {
         const behindPlayer = player.z > ai.z;
         if (behindPlayer) { player.z += sepZ; player.v *= straight ? 0.94 : 0.90; ai.v *= 0.96; }
         else { ai.z -= sepZ; ai.v *= 0.90; player.v *= straight ? 0.94 : 0.96; }
+        if (behindPlayer) {
+          // rear-ended: the car ahead immediately opens a lane and holds it for a while
+          const sideAI = Math.sign(ai.lat - player.lat) || ai.prefSide || 1;
+          ai.targetLat = clamp(ai.lat + sideAI * 2.6, -AI_TUNE.latMax, AI_TUNE.latMax);
+          ai.latV = sideAI * 4.2;
+          ai.avoidT = 1.6; ai.avoidSide = sideAI;
+        }
         if (!straight) {
           player.latV = side * Math.max(2.2, Math.abs(player.latV) * 0.5);
           ai.latV = -side * 1.8;
