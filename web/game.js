@@ -292,55 +292,117 @@ const hemi = new THREE.HemisphereLight(0x9ab8dd, 0x6a5a3c, 0.8);
 scene.add(hemi);
 
 // ------------------------------------------------------------------ Mt. Akina course
-// Downhill pass layout defined by a curvature profile kappa(s) (s = metres from the start line):
-// gentle S-sweeps -> right entry bend -> five consecutive hairpins (R 20 m, 180 deg each, alternating
-// left/right) -> long upper-pass traverse of medium/fast sweepers -> tight gutter corner -> short
-// finish straight. Positions come from integrating heading:
-// forward = (sin th, -cos th) in world (x, z). Gameplay keeps using z = -s as the course coordinate;
-// roadFrame(z).z returns the WORLD z of the centreline point.
-const COURSE_LEN = 5000;      // start line -> finish line (m), a real-Akina-length downhill run
-const AK = (() => {
-  const bend = (s, e, p, k) => ({ s, e, p, k });
-  const K = 1 / 20;                             // hairpin curvature (R = 20 m)
-  const pre = [
-    bend(70, 45, 55, 0.0048), bend(230, 45, 60, -0.0052),
-    bend(400, 40, 50, 0.0060), bend(545, 36, 48, -0.0062), bend(650, 30, 22, 0.0052),
-  ];
+// Downhill pass layouts defined by a curvature profile kappa(s) (s = metres from the start line):
+// bends integrate heading into world position: forward = (sin th, -cos th); gameplay uses z = -s.
+// Several classic passes share the same builder and every world subsystem derives its geometry from
+// COURSE_LEN / AK, so ?track=<id> swaps the whole mountain at load. Story mode always runs on Akina.
+const _QS = new URLSearchParams(location.search);
+const _bend = (s, e, p, k) => ({ s, e, p, k });
+const _hairpins = (start, step, count, R, e, first) => {
+  const K = 1 / R, P = Math.PI * R - e, out = [];
+  for (let i = 0; i < count; i++) out.push({ s: start + i * step, e, p: P, k: (i % 2 ? -first : first) * K });
+  return out;
+};
+function autoGates(len) {
+  const fr = [0.09, 0.21, 0.34, 0.48, 0.62, 0.76, 0.9];
+  return {
+    gateZ: fr.map((f) => -Math.round((len * f) / 10) * 10),
+    gateLabels: ['CHECKPOINT 1', 'CHECKPOINT 2', 'CHECKPOINT 3', 'CHECKPOINT 4', 'CHECKPOINT 5', 'CHECKPOINT 6', 'CHECKPOINT 7'],
+  };
+}
+const _akinaPre = [
+  _bend(70, 45, 55, 0.0048), _bend(230, 45, 60, -0.0052),
+  _bend(400, 40, 50, 0.0060), _bend(545, 36, 48, -0.0062), _bend(650, 30, 22, 0.0052),
+];
+{
+  // Akina's right-entry bend is sized so the S-sweeps + entry total a clean 90 deg.
   let preTurn = 0;
-  for (const b of pre) preTurn += b.k * (b.p + b.e);
-  const entryK = (Math.PI / 2 - preTurn) / 40;
-  const HP_E = 12, HP_P = Math.PI / K - HP_E, HP_L = 2 * HP_E + HP_P;
-  const HS = 890, STEP = HP_L + 120;
-  const bends = [
-    ...pre,
-    bend(715, 14, 26, entryK),                  // right entry bend ~90 deg -> heading east
-    bend(HS, HP_E, HP_P, -K),                   // hairpin 1 (left)
-    bend(HS + STEP, HP_E, HP_P, K),             // hairpin 2 (right)
-    bend(HS + 2 * STEP, HP_E, HP_P, -K),        // hairpin 3 (left)
-    bend(HS + 3 * STEP, HP_E, HP_P, K),         // hairpin 4 (right)
-    bend(HS + 4 * STEP, HP_E, HP_P, -K),        // hairpin 5 (left)
-    // ---- upper-pass traverse: the real Akina keeps descending for another ~3 km after the five
-    // hairpins, through medium/fast sweepers that alternate around the western flank of the mountain.
-    // The road runs west at z ~ -920 m, ~200 m north of the start straight, so it never re-crosses it.
-    bend(1980, 40, 120, 0.0025),                // right sweeper
-    bend(2200, 40, 100, -0.0030),               // left sweeper
-    bend(2400, 30, 70, -0.0045),                // tightening left
-    bend(2560, 30, 110, 0.0045),                // right, opens up
-    bend(2760, 40, 120, 0.0035),                // long right sweeper
-    bend(2980, 36, 90, -0.0050),                // left kink
-    bend(3180, 30, 70, -0.0055),                // left, tighter
-    bend(3340, 30, 110, 0.0050),                // right medium
-    bend(3540, 26, 60, 0.0060),                 // right, short
-    bend(3690, 26, 90, -0.0060),                // left medium
-    bend(3870, 30, 80, -0.0045),                // left sweeper
-    bend(4020, 30, 110, 0.0045),                // right sweeper
-    bend(4220, 24, 70, 0.0055),                 // right medium
-    bend(4370, 24, 60, -0.0070),                // left, tight
-    bend(4510, 30, 90, -0.0045),                // left sweeper
-    bend(4680, 30, 80, 0.0050),                 // right medium
-    bend(4790, 22, 40, 0.0060),                 // right, short
-    bend(4860, 10, 16.7, 1 / 17),               // gutter corner: tight right at the last turn (R ~17 m)
-  ];
+  for (const b of _akinaPre) preTurn += b.k * (b.p + b.e);
+  _akinaPre.push(_bend(715, 14, 26, (Math.PI / 2 - preTurn) / 40));
+}
+const TRACK_DEFS = {
+  akina: {
+    id: 'akina', name: '秋名山', en: 'MT. AKINA', kicker: 'AKINA DOWNHILL', pageTitle: 'Mt. Akina — 秋名山下山赛',
+    len: 5000,
+    bends: [
+      ..._akinaPre,
+      ..._hairpins(890, 194.832, 5, 20, 12, -1),
+      // upper-pass traverse: the real Akina keeps descending after the five hairpins through sweepers
+      _bend(1980, 40, 120, 0.0025), _bend(2200, 40, 100, -0.0030),
+      _bend(2400, 30, 70, -0.0045), _bend(2560, 30, 110, 0.0045),
+      _bend(2760, 40, 120, 0.0035), _bend(2980, 36, 90, -0.0050),
+      _bend(3180, 30, 70, -0.0055), _bend(3340, 30, 110, 0.0050),
+      _bend(3540, 26, 60, 0.0060), _bend(3690, 26, 90, -0.0060),
+      _bend(3870, 30, 80, -0.0045), _bend(4020, 30, 110, 0.0045),
+      _bend(4220, 24, 70, 0.0055), _bend(4370, 24, 60, -0.0070),
+      _bend(4510, 30, 90, -0.0045), _bend(4680, 30, 80, 0.0050),
+      _bend(4790, 22, 40, 0.0060), _bend(4860, 10, 16.7, 1 / 17),   // gutter corner R~17
+    ],
+    grade: { runIn: [600, 760], runOut: [4750, 4900] },
+    gateZ: [-300, -700, -880, -1500, -2400, -3400, -4400],
+    gateLabels: ['CHECKPOINT 1', 'CHECKPOINT 2', 'HAIRPIN ZONE', 'HAIRPIN 4', 'CHECKPOINT 3', 'CHECKPOINT 4', 'CHECKPOINT 5'],
+    bestKey: 'akina_best_5k',
+    blurb: '五连发卡弯 · 上段连续弯 · 沟渠弯',
+  },
+  akagi: {
+    id: 'akagi', name: '赤城山', en: 'MT. AKAGI', kicker: 'AKAGI DOWNHILL', pageTitle: 'Mt. Akagi — 赤城山下山赛',
+    len: 4150,
+    bends: [
+      _bend(160, 60, 110, 0.0032), _bend(400, 55, 110, -0.0034), _bend(640, 70, 150, 0.0028),
+      _bend(960, 40, 80, -0.0046), _bend(1160, 36, 70, 0.0054), _bend(1330, 14, 26, 0.0060),
+      ..._hairpins(1440, 194, 4, 20, 12, 1),
+      _bend(2300, 60, 130, -0.0030), _bend(2560, 60, 140, 0.0030),
+      _bend(2800, 50, 120, -0.0036), _bend(3030, 50, 120, 0.0040),
+      _bend(3260, 46, 100, -0.0044), _bend(3470, 40, 90, 0.0054),
+      _bend(3660, 30, 70, -0.0064), _bend(3810, 28, 64, 0.0072),
+      _bend(3960, 14, 24, -0.0075),
+    ],
+    grade: { runIn: [500, 660], runOut: [3880, 4020] },
+    bestKey: 'akina_best_akagi_4k',
+    blurb: '高速长弯 + 四连发卡 · 红风下山线',
+  },
+  myogi: {
+    id: 'myogi', name: '妙义山', en: 'MT. MYOGI', kicker: 'MYOGI DOWNHILL', pageTitle: 'Mt. Myogi — 妙义山下山赛',
+    len: 2950,
+    bends: [
+      _bend(60, 14, 28, 0.0160), _bend(160, 14, 26, -0.0160), _bend(260, 12, 26, 0.0165),
+      ..._hairpins(360, 186, 6, 18, 10, -1),
+      _bend(1520, 14, 44, 0.0100), _bend(1640, 14, 40, -0.0110),
+      _bend(1760, 14, 40, 0.0115), _bend(1880, 14, 40, -0.0115),
+      _bend(2000, 16, 50, 0.0100), _bend(2160, 16, 52, -0.0095),
+      _bend(2320, 16, 54, 0.0090), _bend(2480, 14, 40, -0.0130),
+      _bend(2600, 14, 28, 0.0140), _bend(2700, 12, 24, -0.0150),
+    ],
+    grade: { runIn: [360, 500], runOut: [2700, 2850] },
+    bestKey: 'akina_best_myogi_3k',
+    blurb: '短而紧 · 六连发卡 + 技术 S 弯',
+  },
+  irohazaka: {
+    id: 'irohazaka', name: '伊吕波坂', en: 'IROHAZAKA', kicker: 'IROHAZAKA DOWNHILL', pageTitle: 'Irohazaka — 伊吕波坂下山赛',
+    len: 4420,
+    bends: [
+      _bend(90, 24, 60, 0.0045), _bend(260, 24, 56, -0.0048), _bend(430, 18, 40, 0.0060),
+      ..._hairpins(560, 184, 6, 19, 11, -1),
+      _bend(1760, 44, 110, -0.0038), _bend(2020, 44, 100, 0.0040), _bend(2260, 32, 70, -0.0050),
+      ..._hairpins(2400, 184, 6, 19, 11, 1),
+      _bend(3580, 44, 110, 0.0036), _bend(3820, 44, 100, -0.0038),
+      _bend(4040, 30, 60, 0.0048), _bend(4170, 24, 40, -0.0065),
+    ],
+    grade: { runIn: [520, 680], runOut: [4150, 4290] },
+    bestKey: 'akina_best_irohazaka_4k',
+    blurb: '两段六连发卡 · 22 弯连阵',
+  },
+};
+for (const id of Object.keys(TRACK_DEFS)) {
+  const def = TRACK_DEFS[id];
+  if (id !== 'akina') Object.assign(def, autoGates(def.len));
+}
+const _reqTrack = _QS.get('track');
+const TRACK_ID = (_reqTrack && _reqTrack !== 'akina' && TRACK_DEFS[_reqTrack] && _QS.get('story') !== '1') ? _reqTrack : 'akina';
+const TRACK = TRACK_DEFS[TRACK_ID];
+const COURSE_LEN = TRACK.len;      // start line -> finish line (m)
+const AK = (() => {
+  const bends = TRACK.bends;
   const kappa = (s) => {
     let k = 0;
     for (let i = 0; i < bends.length; i++) {
@@ -354,14 +416,15 @@ const AK = (() => {
   const S0 = -200, S1 = COURSE_LEN + 400, H = 0.25, N = Math.round((S1 - S0) / H);
   const xs = new Float64Array(N + 2), zs = new Float64Array(N + 2), ths = new Float64Array(N + 2), ys = new Float64Array(N + 2);
   const sstep = (a2, b2, x) => { const t = clamp((x - a2) / (b2 - a2), 0, 1); return t * t * (3 - 2 * t); };
+  const ri = TRACK.grade.runIn, ro = TRACK.grade.runOut;
   let th = 0, x = 0, z = 0, y = 0;
   for (let i = 1; i <= N + 1; i++) {
     const sm = S0 + (i - 0.5) * H;
     th += kappa(sm) * H;
     x += Math.sin(th) * H; z -= Math.cos(th) * H;
-    // real-Akina grade: 3% run-in, 9% through the hairpins and the upper traverse, 6% run-off
-    const w = sstep(600, 760, sm) * (1 - sstep(4750, 4900, sm));
-    y -= (0.030 + 0.060 * w + 0.030 * sstep(4750, 4900, sm)) * H;
+    // real-pass grade: 3% run-in, 9% through the main descent, 6% run-off
+    const w = sstep(ri[0], ri[1], sm) * (1 - sstep(ro[0], ro[1], sm));
+    y -= (0.030 + 0.060 * w + 0.030 * sstep(ro[0], ro[1], sm)) * H;
     xs[i] = x; zs[i] = z; ths[i] = th; ys[i] = y;
   }
   const i0 = Math.round((0 - S0) / H); const ox = xs[i0], oz = zs[i0], oy = ys[i0];
@@ -373,7 +436,6 @@ const AK = (() => {
   return {
     kappa, S0, S1, N, xs, zs, ths, ys,
     X: (s) => at(xs, s), Z: (s) => at(zs, s), Y: (s) => at(ys, s), TH: (s) => at(ths, s),
-    HS, HP_L, STEP,
   };
 })();
 function roadX(z) { return AK.X(-z); }
@@ -1030,9 +1092,13 @@ function terrainOffsetAt(x, z) { return terrainAt(x, z) - nearestRoad(x, z).y; }
 // rises into ridged-noise peaks). Baked vertex colours: slope shading + elevation tint + dusk haze
 // by distance to the road, so the ranges fade into the horizon like real atmospheric perspective.
 {
-  const CX = -1200, CZ = -650;
+  const _fmAkina = TRACK_ID === 'akina';
+  const CX = _fmAkina ? -1200 : (trMinX + trMaxX) / 2;
+  const CZ = _fmAkina ? -650 : (trMinZ + trMaxZ) / 2;
   const SECT = 240, RINGS = 44;
-  const R0 = 820, R1 = 5600;
+  const R0 = _fmAkina ? 820 : Math.max(760, Math.hypot(trMaxX - trMinX, trMaxZ - trMinZ) * 0.5 + 260);
+  const R1 = _fmAkina ? 5600 : R0 + 4800;
+  const LIFT0 = _fmAkina ? 1900 : R0 + 700;
   const tx0 = trMinX - 150, tx1 = trMaxX + 150, tz0 = trMinZ - 160, tz1 = trMaxZ + 120;
   const radii = [];
   for (let i = 0; i <= RINGS; i++) {
@@ -1040,7 +1106,7 @@ function terrainOffsetAt(x, z) { return terrainAt(x, z) - nearestRoad(x, z).y; }
     radii.push(R0 + (R1 - R0) * Math.pow(t, 1.35));
   }
   function mountainLift(x, z, r) {
-    const t = clamp((r - 1900) / 2300, 0, 1);   // starts beyond the terrain box so there is no boundary wall
+    const t = clamp((r - LIFT0) / 2300, 0, 1);   // starts beyond the terrain box so there is no boundary wall
     const s = t * t * (3 - 2 * t);
     if (s <= 0) return 0;
     let n = 0, amp = 1, freq = 1, norm = 0;
@@ -1112,8 +1178,8 @@ function terrainOffsetAt(x, z) { return terrainAt(x, z) - nearestRoad(x, z).y; }
 
 // checkpoint gantries over the road (start / finish arches come from track_props)
 // Gate positions are shared with track_props (chevron/flags keep clear of them).
-const GATE_Z = [-300, -700, -880, -1500, -2400, -3400, -4400];
-const GATE_LABELS = ['CHECKPOINT 1', 'CHECKPOINT 2', 'HAIRPIN ZONE', 'HAIRPIN 4', 'CHECKPOINT 3', 'CHECKPOINT 4', 'CHECKPOINT 5'];
+const GATE_Z = TRACK.gateZ;
+const GATE_LABELS = TRACK.gateLabels;
 {
   const redSteel = new THREE.MeshStandardMaterial({ color: 0xa6331c, roughness: 0.55, metalness: 0.25 });
   const stripedMat = new THREE.MeshStandardMaterial({ map: makeStripeTexture('#e8b52a', '#151515'), roughness: 0.6, metalness: 0.1 });
@@ -1893,7 +1959,7 @@ function rebuildProgressBar() {
   const startLabelEl = document.querySelector('#proglabels .start') || labelSpans[0] || null;
   const finLabel = document.querySelector('#proglabels .fin');
   if (startLabelEl) startLabelEl.textContent = SEG.active ? (SEG.startLabel || ('START · ' + startS + ' M')) : 'START';
-  if (finLabel) finLabel.textContent = SEG.active ? (SEG.endLabel || ('FINISH · ' + endS + ' M')) : ('FINISH · AKINA ' + ROAD_RANGE + ' M');
+  if (finLabel) finLabel.textContent = SEG.active ? (SEG.endLabel || ('FINISH · ' + endS + ' M')) : ('FINISH · ' + TRACK.en.replace('MT. ', '') + ' ' + ROAD_RANGE + ' M');
   const progText = document.getElementById('progtext');
   if (progText) progText.textContent = '0 / ' + range + ' M';
   delete HUDC.progText; delete HUDC.progFill; delete HUDC.progDot;
@@ -1939,10 +2005,10 @@ function roadCurv(z) {
 function driftVisualYaw(p, speedAbs) {
   const slip = Math.atan2(p.latV, Math.max(6, speedAbs));
   const dir = Math.sign(p.latV) || Math.sign(p.steer) || 0;
-  const driftYaw = p.drift * dir * (0.18 + 0.14 * Math.min(1, speedAbs / 35));
+  const driftYaw = p.drift * dir * (0.26 + 0.20 * Math.min(1, speedAbs / 35));
   const steerYaw = p.steer * 0.05 * (1 - p.drift);
-  const limit = 0.16 + 0.34 * p.drift;
-  return clamp(-(slip * (0.55 + 0.45 * p.drift) + steerYaw + driftYaw), -limit, limit);
+  const limit = 0.16 + 0.44 * p.drift;
+  return clamp(-(slip * (0.55 + 0.55 * p.drift) + steerYaw + driftYaw), -limit, limit);
 }
 
 // ------------------------------------------------------------------ handling tune (all fixed constants -> deterministic stepGame)
@@ -1966,8 +2032,9 @@ const TUNE = Object.freeze({
   latSpeedLow: 13.5, latSpeedHigh: 11.5, latSpeedHiFrom: 22, latSpeedHiSpan: 30,
   hiSteerFrom: 22, hiSteerFalloff: 0.052,                    // at v>=45: aLat <= ~21 m/s^2
   // handbrake drift: cut drive, bleed speed, rear steps out; low lateral cap keeps the slide controllable
-  hbLatDamp: 2.8, hbLatAccelMul: 1.0, hbDecel: 7.0, hbLatSpeed: 8.0, hbDrive: 0.2,
-  driftUpK: 8, driftDownK: 2.6, driftMinV: 12, driftSlipOn: 9.5, driftSteerMin: 0.18,
+  hbLatDamp: 3.0, hbLatAccelMul: 0.85, hbDecel: 5.5, hbLatSpeed: 7.5, hbDrive: 0.3,
+  driftUpK: 8, driftDownK: 2.4, driftMinV: 12, driftSlipOn: 9.5, driftSteerMin: 0.18,
+  driftRegripK: 2.4,                                         // how quickly grip returns after releasing the handbrake
   // guardrail / offroad
   railLat: RAIL_HALF - 0.55, railLatDamp: 0.35, railHitMin: 1.2, railLoss: 0.035, railKick: 0.22, railCool: 0.22,
   railScrapeDrag: 2.2,                                                    // wall-riding scrub on the mountain pass: leaning on the rail through a hairpin bleeds real speed
@@ -2159,7 +2226,7 @@ if (btnPause) {
 
 // ------------------------------------------------------------------ state
 // best-time records are keyed by course length so old 1.92 km records cannot leak into the 5 km run
-const BEST_KEY = 'akina_best_' + (COURSE_LEN / 1000) + 'k';
+const BEST_KEY = TRACK.bestKey;
 const SPLITS_KEY = BEST_KEY + '_splits';
 const state = {
   phase: 'ready',      // ready | racing | finished
@@ -2194,7 +2261,7 @@ const player = {
   throttle: 0, brake: 0, steer: 0, nitro: 0.78, nitroPower: 0, nitroActive: false, nitroLock: false,
   offroad: false, hitCool: 0, railCool: 0, railPeelT: 0,
   gear: 1, rpm: 0, shiftTimer: 0,
-  drift: 0, handbrake: false,
+  drift: 0, handbrake: false, hbSlide: 0,
   reversing: false, revHold: 0,
   // VFX pulse (written by stepGame collisions/guardrail impacts, read by updateScene only): kind 1 = rail, 2 = car contact
   hitFx: { seq: 0, kind: 0, side: 0, strength: 0, time: 0 },
@@ -2261,7 +2328,7 @@ function resetRace(opts) {
   player.nitro = 0.78; player.nitroPower = 0; player.nitroActive = false; player.nitroLock = false;
   player.offroad = false; player.hitCool = 0; player.railCool = 0; player.railPeelT = 0;
   player.gear = 1; player.rpm = 0; player.shiftTimer = 0;
-  player.drift = 0; player.handbrake = false;
+  player.drift = 0; player.handbrake = false; player.hbSlide = 0;
   player.reversing = false; player.revHold = 0;
   player.hitFx.kind = 0; player.hitFx.side = 0; player.hitFx.strength = 0; player.hitFx.time = 0;
   VIS.roll = 0; VIS.pitch = 0; VIS.heave = 0; VIS.heaveV = 0;
@@ -2650,17 +2717,28 @@ function stepGame(dt) {
   const speedFactor = clamp(speedAbs / TUNE.latSpeedRef, 0, 1);
   const slideDir = Math.sign(player.latV) || Math.sign(player.steer) || 0;
   const counterSteer = slideDir !== 0 && player.steer * slideDir < -0.12;
+  // handbrake slide memory: ramps in immediately, fades after release so grip returns progressively (not a snap)
+  if (player.handbrake) player.hbSlide = 1;
+  else {
+    player.hbSlide *= Math.exp(-TUNE.driftRegripK * dt);
+    if (player.hbSlide < 0.01) player.hbSlide = 0;
+  }
+  const slideG = clamp(player.hbSlide || 0, 0, 1);
   let latAccel, latDamp, latCap;
   if (player.handbrake) {
-    // rear grip drops: the slide builds faster, lasts longer and counter-steering catches it
+    // rear grip drops: the slide builds smoothly, lasts longer and counter-steering catches it
     latAccel = TUNE.latAccel * TUNE.hbLatAccelMul * speedFactor * (counterSteer ? 1.45 : 1);
     latDamp = TUNE.hbLatDamp * (counterSteer ? 2.1 : 1);
-    latCap = TUNE.hbLatSpeed + 3 * clamp(player.drift, 0, 1);
+    latCap = TUNE.hbLatSpeed + 2.5 * clamp(player.drift, 0, 1);
   } else {
     latAccel = TUNE.latAccel * speedFactor / (1 + Math.max(0, speedAbs - TUNE.hiSteerFrom) * TUNE.hiSteerFalloff)
       * (counterSteer ? 1.3 : 1);
-    latDamp = TUNE.latDamp;
-    latCap = lerp(TUNE.latSpeedLow, TUNE.latSpeedHigh, clamp((speedAbs - TUNE.latSpeedHiFrom) / TUNE.latSpeedHiSpan, 0, 1));
+    latDamp = lerp(TUNE.latDamp, TUNE.hbLatDamp * 1.15, slideG);
+    latCap = lerp(
+      lerp(TUNE.latSpeedLow, TUNE.latSpeedHigh, clamp((speedAbs - TUNE.latSpeedHiFrom) / TUNE.latSpeedHiSpan, 0, 1)),
+      TUNE.hbLatSpeed * 0.9,
+      slideG,
+    );
   }
   // steering thrust + road-curvature centrifugal term: in a bend the car is carried toward the outside (-v|v|*kappa)
   // until steering counters it, so corners demand continuous steering input; reverse flips the sign with travel direction
@@ -3103,7 +3181,7 @@ function stepGame(dt) {
     if (hudToast) hudToast.className = '';
     if (hudPosPop) hudPosPop.className = '';
     showOverlay(`FINISH 第 ${place} 名 / ${AI_TOTAL}`, subTxt, {
-      kicker: 'RACE COMPLETE · MT. AKINA',
+      kicker: 'RACE COMPLETE · ' + TRACK.en,
       cta: 'ENTER / R 再来一局',
       gold: place === 1,
       stats: [
@@ -3514,8 +3592,9 @@ if (STORY_MODE) {
   document.documentElement.classList.add('story-mode');
   overlay.style.display = 'none';
 } else {
-  showOverlay('MT. AKINA', '秋名山 · 下山计时赛 · ' + (ROAD_RANGE / 1000).toFixed(1) + ' KM · 8 车同场', {
-    kicker: 'AKINA DOWNHILL',
+  document.title = TRACK.pageTitle;
+  showOverlay(TRACK.en, TRACK.name + ' · 下山计时赛 · ' + (ROAD_RANGE / 1000).toFixed(1) + ' KM · 8 车同场', {
+    kicker: TRACK.kicker,
     cta: '按 ENTER 开始比赛',
   });
 }

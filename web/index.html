@@ -77,6 +77,25 @@
   .chip.current{border-color:rgba(255,210,30,.85); box-shadow:0 0 0 1px rgba(255,210,30,.25) inset}
   .chip.locked{opacity:.36; cursor:not-allowed; filter:grayscale(1)}
   .chip.locked:hover{border-color:rgba(255,255,255,.18); background:rgba(255,255,255,.055); transform:none}
+  .tracks{margin-top:22px}
+  .tracks h3{
+    margin:0 0 12px; font-size:12px; font-weight:600; letter-spacing:.32em;
+    color:rgba(255,255,255,.55);
+  }
+  .track-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:12px}
+  .track{
+    display:flex; flex-direction:column; gap:6px; padding:16px 16px 14px;
+    border-radius:14px; text-decoration:none; color:inherit;
+    background:rgba(12,16,24,.52); border:1px solid var(--line);
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    transition:transform .16s ease, border-color .16s ease, background .16s ease;
+  }
+  .track:hover{transform:translateY(-2px); border-color:rgba(255,210,30,.6); background:rgba(18,22,32,.72)}
+  .track .ten{font-size:10px; letter-spacing:.26em; color:rgba(255,255,255,.48); font-weight:600}
+  .track h4{margin:0; font-size:20px; letter-spacing:-.01em}
+  .track .meta{font-size:11px; letter-spacing:.08em; color:var(--gold); font-weight:600}
+  .track p{margin:2px 0 0; font-size:12px; line-height:1.55; color:rgba(255,255,255,.62)}
+  @media (max-width:860px){ .track-grid{grid-template-columns:repeat(2,1fr)} }
   footer{
     margin-top:auto; padding-top:34px; display:flex; flex-wrap:wrap; gap:10px 22px;
     align-items:center; font-size:12px; letter-spacing:.06em; color:rgba(255,255,255,.55);
@@ -111,6 +130,36 @@
       <p>全段 0 → 5000 M，八台 AI 同场。只认秒表，不问名字。</p>
       <span class="go">直接下山 →</span>
     </a>
+  </section>
+
+  <section class="tracks">
+    <h3>经典赛道 · CLASSIC PASSES</h3>
+    <div class="track-grid">
+      <a class="track" href="play.html">
+        <span class="ten">MT. AKINA</span>
+        <h4>秋名山</h4>
+        <span class="meta">5.0 KM · 29 弯</span>
+        <p>五连发卡弯 · 上段连续弯 · 沟渠弯</p>
+      </a>
+      <a class="track" href="play.html?track=akagi">
+        <span class="ten">MT. AKAGI</span>
+        <h4>赤城山</h4>
+        <span class="meta">4.2 KM · 19 弯</span>
+        <p>高速长弯 + 四连发卡 · 红风下山线</p>
+      </a>
+      <a class="track" href="play.html?track=myogi">
+        <span class="ten">MT. MYOGI</span>
+        <h4>妙义山</h4>
+        <span class="meta">3.0 KM · 19 弯</span>
+        <p>短而紧 · 六连发卡 + 技术 S 弯</p>
+      </a>
+      <a class="track" href="play.html?track=irohazaka">
+        <span class="ten">IROHAZAKA</span>
+        <h4>伊吕波坂</h4>
+        <span class="meta">4.4 KM · 22 弯</span>
+        <p>两段六连发卡 · 22 弯连阵</p>
+      </a>
+    </div>
   </section>
 
   <footer>
