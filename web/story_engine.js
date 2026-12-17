@@ -2084,6 +2084,7 @@ function enterPreRace(idx, opts) {
   engine.chapterIndex = ci;
   const ch = CHAPTERS[ci];
   engine.phase = 'preRace';
+  if (typeof document !== 'undefined') document.documentElement.classList.add('story-prerace');
   engine.voidCardTimer = 0;
   apiSetStoryPaused(true);
   clearChoiceButtons();
@@ -2191,6 +2192,7 @@ function launchRace() {
   run.prevRailContact = !!st.railContact;
   // 进入 racing
   engine.phase = 'racing';
+  if (typeof document !== 'undefined') document.documentElement.classList.remove('story-prerace');
   setStageAtmo(ch);
   setShow('story-goal', true);
   setText('story-goal-label', (ch.goal && ch.goal.label) || '');
