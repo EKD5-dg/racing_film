@@ -103,8 +103,8 @@ function sharedMats() {
       clearcoat: 0.45, clearcoatRoughness: 0.45, envMapIntensity: 0.4,
     }),
     glass: new THREE.MeshPhysicalMaterial({
-      color: 0x0a1018, metalness: 0.5, roughness: 0.24, clearcoat: 0.5,
-      clearcoatRoughness: 0.33, envMapIntensity: 0.5,
+      color: 0x0a1018, metalness: 0.5, roughness: 0.16, clearcoat: 0.9,
+      clearcoatRoughness: 0.12, envMapIntensity: 0.7,
     }),
     dark: new THREE.MeshStandardMaterial({ color: 0x07080a, roughness: 0.62, metalness: 0.25, envMapIntensity: 0.45 }),
     rubber: new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.3 }),
@@ -1033,9 +1033,10 @@ export function buildDetailedCar(colorHex, opts = {}) {
   const S = sharedMats();
   const WG = wheelGeos();
 
+  // glossy two-layer paint: metallic base + a tight clearcoat so the sunset env map reads as real reflections
   const paint = new THREE.MeshPhysicalMaterial({
-    color: colorHex, metalness: 0.35, roughness: 0.46, clearcoat: 0.6,
-    clearcoatRoughness: 0.42, envMapIntensity: 0.45, specularIntensity: 0.75,
+    color: colorHex, metalness: 0.55, roughness: 0.32, clearcoat: 1.0,
+    clearcoatRoughness: 0.09, envMapIntensity: 0.72, specularIntensity: 0.85,
   });
   const lampMat = new THREE.MeshStandardMaterial({
     color: opts.coolTail ? 0x001020 : 0x420303, emissive: 0xff0e05, emissiveIntensity: 5.6, roughness: 0.32,

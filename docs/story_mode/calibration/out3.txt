@@ -1,0 +1,17 @@
+page ready
+full idle 0                    phase=racing time=140 ft=0 pos=8 railHit=0 contact=0 crash=3 lock=0 splits=[0,0,0] top=0 | BLUE=99.95 GREEN=98.53 SILVER=97.95 VIOLET=97.2 CYAN=96.58
+full QA+nitro                  phase=finished time=76.28 ft=76.28 pos=1 railHit=19 contact=77 crash=3 lock=0 splits=[21.05,40.55,58.1] top=82.1 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+full QA noN2O                  phase=finished time=80.43 ft=80.43 pos=1 railHit=20 contact=100 crash=1 lock=0 splits=[22.9,43.3,61.67] top=68.1 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+full clean prof f=1.0 N2O      phase=finished time=90.45 ft=90.45 pos=1 railHit=0 contact=0 crash=12 lock=0 splits=[27,52.43,70.38] top=74.4 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+full clean prof f=1.05 N2O     phase=finished time=88.07 ft=88.07 pos=1 railHit=0 contact=0 crash=2 lock=0 splits=[26.1,50.5,68.37] top=78.2 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+full clean prof f=1.1 N2O      phase=finished time=85.95 ft=85.95 pos=1 railHit=0 contact=0 crash=2 lock=0 splits=[25.27,48.82,66.65] top=81.2 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+full clean prof f=1.15 N2O     phase=finished time=85.43 ft=85.43 pos=1 railHit=5 contact=9 crash=2 lock=0 splits=[24.82,48.28,66.13] top=81.4 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+full clean prof f=1.05 noN2O   phase=finished time=90.28 ft=90.28 pos=1 railHit=0 contact=0 crash=1 lock=0 splits=[27.07,51.97,70.33] top=68.1 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+full clean prof f=1.1 noN2O    phase=finished time=88.63 ft=88.63 pos=1 railHit=0 contact=0 crash=1 lock=0 splits=[26.4,50.57,68.93] top=68.1 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+full clean prof f=1.15 noN2O   phase=finished time=87.8 ft=87.8 pos=1 railHit=2 contact=8 crash=1 lock=0 splits=[25.9,49.7,68.07] top=68.1 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+ch2seg1780 idle                phase=racing time=140 ft=0 pos=8 railHit=0 contact=0 crash=3 lock=0 splits=[0.02,0,0] top=0 | BLUE=58.83 GREEN=57.75 SILVER=57.3 VIOLET=56.75 CYAN=56.5
+ch2seg1780 clean f=1.0 N2O     phase=finished time=50.52 ft=50.52 pos=1 railHit=0 contact=0 crash=3 lock=0 splits=[0.02,12.53,30.48] top=74.4 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+ch2seg1780 clean f=1.05 N2O    phase=finished time=50.07 ft=50.07 pos=1 railHit=0 contact=0 crash=2 lock=0 splits=[0.02,12.48,30.37] top=78.2 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+ch2seg1780 clean f=1.1 N2O     phase=finished time=49.63 ft=49.63 pos=1 railHit=0 contact=0 crash=2 lock=0 splits=[0.02,12.48,30.32] top=81.1 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+ch2seg1780 clean f=1.1 noN2O   phase=finished time=51.75 ft=51.75 pos=1 railHit=0 contact=0 crash=1 lock=0 splits=[0.02,13.68,32.05] top=68.1 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf
+ch2seg1780 QA+nitro            phase=finished time=48 ft=48 pos=1 railHit=4 contact=19 crash=2 lock=0 splits=[0.02,12.47,30] top=82.1 | BLUE=dnf GREEN=dnf SILVER=dnf VIOLET=dnf CYAN=dnf

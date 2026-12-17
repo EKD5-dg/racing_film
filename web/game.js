@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildDetailedCar } from './car_detail.js';
 import { createFx } from './fx.js';
@@ -62,14 +63,14 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffe
 renderer.setSize(W, H);
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.70;
+renderer.toneMappingExposure = 0.68;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 stage.insertBefore(renderer.domElement, stage.firstChild);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xd9c0a0, 0.0005);
 
-const camera = new THREE.PerspectiveCamera(44, W / H, 0.1, 20000);
+const camera = new THREE.PerspectiveCamera(44, W / H, 0.3, 20000);
 camera.position.set(0, 2.30, 9.4);
 
 // ------------------------------------------------------------------ sky
@@ -249,11 +250,45 @@ const envRT = pmrem.fromScene(envScene, 0, 1, 20000);
 scene.environment = envRT.texture;
 scene.environmentIntensity = 0.95;
 
+// CC0 HDRI (PolyHaven "Belfast Sunset, pure sky", 2K) replaces the procedural sky dome + env map once
+// loaded: real sunset clouds as the visible sky and real reflections on paint / glass / guardrail.
+// The HDRI is rotated around Y so its sun azimuth lines up with the game's SUN_DIR (light + lens flare).
+// If it fails to load, the procedural sky + env above stay in use.
+new RGBELoader().load('./assets/env/belfast_sunset_puresky_2k.hdr', (hdr) => {
+  try {
+    hdr.mapping = THREE.EquirectangularReflectionMapping;
+    let rotY = 0;
+    try {
+      const img = hdr.image, data = img.data, w = img.width, h = img.height;
+      let maxL = -1, mx = 0;
+      for (let y = 0; y < h; y += 2) {
+        for (let x = 0; x < w; x += 2) {
+          const i = (y * w + x) * 4;
+          const L = data[i] * 0.9 + data[i + 1] * 0.6 + data[i + 2] * 0.35;
+          if (L > maxL) { maxL = L; mx = x; }
+        }
+      }
+      const theta = ((mx + 0.5) / w - 0.5) * Math.PI * 2;    // equirect u -> azimuth
+      const hx = Math.cos(theta), hz = Math.sin(theta);
+      rotY = Math.atan2(SUN_DIR.x, SUN_DIR.z) - Math.atan2(hx, hz);
+    } catch (e) { rotY = 0; }
+    const rt = pmrem.fromEquirectangular(hdr);
+    scene.environment = rt.texture;
+    scene.environmentIntensity = 0.55;
+    scene.background = hdr;
+    scene.backgroundIntensity = 0.42;
+    scene.backgroundRotation = new THREE.Euler(0, rotY, 0);
+    scene.environmentRotation = new THREE.Euler(0, rotY, 0);
+    sky.visible = false;          // the procedural sky dome is no longer drawn
+    envRT.dispose();
+  } catch (err) { /* keep procedural sky + env */ }
+});
+
 // ------------------------------------------------------------------ lights
-const sun = new THREE.DirectionalLight(0xffd2a2, 3.4);
+const sun = new THREE.DirectionalLight(0xffd2a2, 2.7);
 sun.position.copy(SUN_DIR).multiplyScalar(500);
 scene.add(sun);
-const hemi = new THREE.HemisphereLight(0x9ab8dd, 0x6a5a3c, 0.55);
+const hemi = new THREE.HemisphereLight(0x9ab8dd, 0x6a5a3c, 0.8);
 scene.add(hemi);
 
 // ------------------------------------------------------------------ Mt. Akina course
@@ -389,6 +424,36 @@ function makeAsphaltTexture() {
   return tex;
 }
 
+// grayscale height map for the road bump: aggregate grains, pitting and hairline cracks (linear, not sRGB)
+function makeAsphaltBumpTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  const img = g.createImageData(512, 512), d = img.data;
+  const rnd = mulberry32(4711);
+  for (let i = 0; i < d.length; i += 4) {
+    const v = clamp(122 + (rnd() - 0.5) * 64, 0, 255);
+    d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  for (let i = 0; i < 5200; i++) {
+    const x = rnd() * 512, y = rnd() * 512, r = rnd() * 2.2 + 0.4;
+    const v = rnd() < 0.5 ? 190 + rnd() * 60 : 36 + rnd() * 55;
+    g.fillStyle = `rgba(${v},${v},${v},${0.35 + rnd() * 0.45})`;
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+  for (let i = 0; i < 16; i++) {
+    let x = rnd() * 512, y = rnd() * 512;
+    g.strokeStyle = 'rgba(30,30,30,0.75)'; g.lineWidth = 0.8 + rnd() * 1.2;
+    g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 16; k++) { x += (rnd() - 0.5) * 26; y += 8 + rnd() * 24; g.lineTo(x, y); }
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function makeFrondTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const g = c.getContext('2d');
@@ -515,6 +580,7 @@ function makeStripeTexture(a, b, n = 8) {
 }
 
 const asphaltTex = makeAsphaltTexture();
+const asphaltBumpTex = makeAsphaltBumpTexture();
 const grilleTex = makeGrilleTexture();
 const jetTex = makeJetTexture();
 const frondTex = new THREE.CanvasTexture(makeFrondTexture().image);
@@ -524,10 +590,35 @@ const glowTex = makeGlowTexture();
 
 // ------------------------------------------------------------------ road + markings
 const roadMat = new THREE.MeshStandardMaterial({
-  map: asphaltTex, color: 0x5e646d, roughness: 0.62, metalness: 0.06, envMapIntensity: 0.42,
+  map: asphaltTex, bumpMap: asphaltBumpTex, bumpScale: 0.6, color: 0x5e646d, roughness: 0.58, metalness: 0.06, envMapIntensity: 0.42,
 });
+// CC0 PBR asphalt (ambientCG "Asphalt 012", 1K JPG): base colour + normal + roughness maps, loaded async.
+// The procedural canvas textures above stay as the immediate fallback until the PBR maps arrive.
+{
+  const L = new THREE.TextureLoader();
+  const base = './assets/tex/asphalt012/Asphalt012_1K-JPG_';
+  const prep = (t, srgb, aniso) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = aniso;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  L.load(base + 'Color.jpg', (t) => {
+    prep(t, true, 8);
+    roadMat.map = t; roadMat.color.setHex(0x5f646b); roadMat.needsUpdate = true;
+  });
+  L.load(base + 'NormalGL.jpg', (t) => {
+    prep(t, false, 8);
+    roadMat.normalMap = t; roadMat.normalScale.set(1.0, 1.0);
+    roadMat.bumpMap = null; roadMat.needsUpdate = true;
+  });
+  L.load(base + 'Roughness.jpg', (t) => {
+    prep(t, false, 4);
+    roadMat.roughnessMap = t; roadMat.roughness = 1.0; roadMat.needsUpdate = true;
+  });
+}
 const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x9a9c98, roughness: 0.98, metalness: 0.0 });
-const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.42, metalness: 0.0, emissive: 0x1a1a17, emissiveIntensity: 0.25 });
+const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.42, metalness: 0.0, emissive: 0x1a1a17, emissiveIntensity: 0.25, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
 function buildRibbon(z0, z1, step, offA, offB, yA, yB, mat, uvScale = 8) {
   const n = Math.max(2, Math.ceil(Math.abs(z1 - z0) / step) + 1);
@@ -539,7 +630,7 @@ function buildRibbon(z0, z1, step, offA, offB, yA, yB, mat, uvScale = 8) {
     const xb = f.x + f.rx * offB, zb = f.z + f.rz * offB;
     pos.push(xa, f.y + yA, za, xb, f.y + yB, zb);
     const v = Math.abs(z - z0) / uvScale;
-    uv.push(0, v, 1, v);
+    uv.push(offA / uvScale, v, offB / uvScale, v);   // square tiling (u spans the ribbon width in metres / uvScale)
     if (i < n - 1) {
       const a = i * 2;
       idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
@@ -588,15 +679,15 @@ scene.add(buildRibbon(Z_NEAR, Z_FAR, 1.5, -5.6, 5.6, 0.0, 0.0, roadMat, 7));
 scene.add(buildRibbon(Z_NEAR, Z_FAR, 1.5, -6.9, -5.6, 0.01, 0.01, shoulderMat, 10));
 scene.add(buildRibbon(Z_NEAR, Z_FAR, 1.5, 5.6, 6.9, 0.01, 0.01, shoulderMat, 10));
 // white edge lines (mountain pass)
-scene.add(buildRibbon(Z_NEAR, Z_FAR, 1.5, -5.22, -5.02, 0.015, 0.015, whiteMat, 10));
-scene.add(buildRibbon(Z_NEAR, Z_FAR, 1.5, 5.02, 5.22, 0.015, 0.015, whiteMat, 10));
+scene.add(buildRibbon(Z_NEAR, Z_FAR, 1.5, -5.22, -5.02, 0.035, 0.035, whiteMat, 10));
+scene.add(buildRibbon(Z_NEAR, Z_FAR, 1.5, 5.02, 5.22, 0.035, 0.035, whiteMat, 10));
 // solid amber centre line
-const centerMat = new THREE.MeshStandardMaterial({ color: 0xd8a520, roughness: 0.5, metalness: 0.0, emissive: 0x2a1c00, emissiveIntensity: 0.3 });
-scene.add(buildRibbon(Z_NEAR, Z_FAR, 1.5, -0.085, 0.085, 0.016, 0.016, centerMat, 10));
+const centerMat = new THREE.MeshStandardMaterial({ color: 0xd8a520, roughness: 0.5, metalness: 0.0, emissive: 0x2a1c00, emissiveIntensity: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+scene.add(buildRibbon(Z_NEAR, Z_FAR, 1.5, -0.085, 0.085, 0.035, 0.035, centerMat, 10));
 
 // ------------------------------------------------------------------ guardrails
 const postMat = new THREE.MeshStandardMaterial({ color: 0x232b35, roughness: 0.6, metalness: 0.5, envMapIntensity: 0.4 });
-const railMat = new THREE.MeshStandardMaterial({ color: 0x707880, roughness: 0.45, metalness: 0.35, envMapIntensity: 0.3 });
+const railMat = new THREE.MeshStandardMaterial({ color: 0x8f97a0, roughness: 0.44, metalness: 0.55, envMapIntensity: 0.32, side: THREE.DoubleSide });
 const orangeMat = new THREE.MeshStandardMaterial({ color: 0x9c2f10, roughness: 0.6, metalness: 0.2, envMapIntensity: 0.3 });
 const reflectorMat = new THREE.MeshStandardMaterial({ color: 0x2a2000, emissive: 0xffcf3a, emissiveIntensity: 1.6, roughness: 0.4 });
 
@@ -627,18 +718,52 @@ function buildRailBox(z0, z1, step, off, y0, y1, thick, mat) {
   return m;
 }
 
+// W-beam ("corrugated") highway guardrail: one swept profile per side instead of three flat slabs.
+// Profile points are [offset toward the road (m), height above the road (m)].
+const W_PROFILE = [
+  [0.000, 0.895],
+  [0.070, 0.850],
+  [0.070, 0.775],
+  [0.018, 0.735],
+  [0.070, 0.695],
+  [0.070, 0.620],
+  [0.000, 0.575],
+];
+function buildWBeam(z0, z1, step, side, mat) {
+  const n = Math.max(2, Math.ceil(Math.abs(z1 - z0) / step) + 1);
+  const m = W_PROFILE.length;
+  const pos = [], idx = [];
+  for (let i = 0; i < n; i++) {
+    const z = lerp(z0, z1, i / (n - 1));
+    const f = roadFrame(z);
+    for (let k = 0; k < m; k++) {
+      const lat = side * 7.0 - side * W_PROFILE[k][0];
+      pos.push(f.x + f.rx * lat, f.y + W_PROFILE[k][1], f.z + f.rz * lat);
+    }
+    if (i < n - 1) {
+      const a = i * m, b = (i + 1) * m;
+      for (let k = 0; k < m - 1; k++) {
+        idx.push(a + k, b + k, b + k + 1, a + k, b + k + 1, a + k + 1);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.frustumCulled = false;
+  return mesh;
+}
 for (const side of [-1, 1]) {
-  const off = side * 7.0;
-  scene.add(buildRailBox(Z_NEAR, Z_FAR, 2.0, off, 0.55, 0.64, 0.07, railMat));
-  scene.add(buildRailBox(Z_NEAR, Z_FAR, 2.0, off, 0.96, 1.05, 0.07, railMat));
-  scene.add(buildRailBox(Z_NEAR, Z_FAR, 2.0, off - side * 0.025, 0.66, 0.90, 0.035, orangeMat));
+  scene.add(buildWBeam(Z_NEAR, Z_FAR, 2.0, side, railMat));
 }
 
 // posts
 {
   const step = 2.4;
   const count = Math.floor((Z_NEAR - Z_FAR) / step) + 1;
-  const geo = new THREE.BoxGeometry(0.13, 1.06, 0.16);
+  const geo = new THREE.BoxGeometry(0.13, 1.42, 0.16);
   const posts = new THREE.InstancedMesh(geo, postMat, count * 2);
   const reflectors = new THREE.InstancedMesh(new THREE.BoxGeometry(0.10, 0.13, 0.035), reflectorMat, Math.ceil(count / 3) * 2);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(1, 1, 1);
@@ -648,10 +773,10 @@ for (const side of [-1, 1]) {
     const f = roadFrame(z);
     for (const side of [-1, 1]) {
       e.set(0, f.yaw, 0); q.setFromEuler(e);
-      m4.compose(new THREE.Vector3(f.x + f.rx * side * 7.0, f.y + 0.53, f.z + f.rz * side * 7.0), q, sc);
+      m4.compose(new THREE.Vector3(f.x + f.rx * side * 7.0, f.y + 0.35, f.z + f.rz * side * 7.0), q, sc);
       posts.setMatrixAt(pi++, m4);
       if (i % 3 === 0) {
-        m4.compose(new THREE.Vector3(f.x + f.rx * (side * 7.0 - side * 0.05), f.y + 0.80, f.z + f.rz * (side * 7.0 - side * 0.05)), q, sc);
+        m4.compose(new THREE.Vector3(f.x + f.rx * (side * 7.0 - side * 0.088), f.y + 0.735, f.z + f.rz * (side * 7.0 - side * 0.088)), q, sc);
         reflectors.setMatrixAt(ri++, m4);
       }
     }
@@ -663,13 +788,13 @@ for (const side of [-1, 1]) {
 
 // lamp posts on the left barrier
 {  const parts = [];
-  const poleGeo = new THREE.CylinderGeometry(0.07, 0.10, 7.4, 8);
+  const poleGeo = new THREE.CylinderGeometry(0.07, 0.10, 8.0, 8);
   const armGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.3, 6);
   const headGeo = new THREE.BoxGeometry(0.55, 0.13, 0.22);
   for (let z = 30; z > -(COURSE_LEN + 130); z -= 42) {
     const f = roadFrame(z);
     const px = f.x + f.rx * -7.6, pz = f.z + f.rz * -7.6;
-    const g1 = poleGeo.clone(); g1.translate(px, f.y + 3.7, pz);
+    const g1 = poleGeo.clone(); g1.translate(px, f.y + 3.4, pz);
     const dirx = -f.rx, dirz = -f.rz;
     const g2 = armGeo.clone();
     g2.rotateZ(Math.PI / 2);
@@ -696,36 +821,20 @@ for (const side of [-1, 1]) {
   sign.rotation.y = f.yaw;
   sign.rotation.z = Math.PI / 4;
   scene.add(sign);
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.25, 6), new THREE.MeshStandardMaterial({ color: 0x8a9096, metalness: 0.6, roughness: 0.4 }));
-  post.position.set(sx, f.y + 0.62, sz);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.75, 6), new THREE.MeshStandardMaterial({ color: 0x8a9096, metalness: 0.6, roughness: 0.4 }));
+  post.position.set(sx, f.y + 0.32, sz);
   scene.add(post);
 }
 
-// striped roadside barriers: red/white left, yellow/black right
+// roadside markers: yellow/black bollards on the outer verge (the old red/white boards at lat -6.95 were
+// dropped: they sat inside the new W-beam guardrail and poked through it)
 {
-  const redWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.05 });
   const yellowBlackMat = new THREE.MeshStandardMaterial({ map: makeStripeTexture('#e8b52a', '#151515'), roughness: 0.55, metalness: 0.15 });
-
-  const step = 1.8, count = Math.floor((Z_NEAR - Z_FAR) / step);
-  const geo = new THREE.BoxGeometry(0.03, 0.22, 1.5);
-  const inst = new THREE.InstancedMesh(geo, redWhiteMat, count);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(1, 1, 1);
-  const cRed = new THREE.Color(0xb01a16), cWhite = new THREE.Color(0xece9dc);
-  for (let i = 0; i < count; i++) {
-    const z = Z_NEAR - i * step;
-    const f = roadFrame(z);
-    e.set(0, f.yaw, 0); q.setFromEuler(e);
-    m4.compose(new THREE.Vector3(f.x + f.rx * -6.95, f.y + 0.62, f.z + f.rz * -6.95), q, sc);
-    inst.setMatrixAt(i, m4);
-    inst.setColorAt(i, i % 2 ? cRed : cWhite);
-  }
-  inst.frustumCulled = false;
-  scene.add(inst);
 
   {
     const step = 26, zEnd = -(COURSE_LEN + 120);
     const count = Math.floor((24 - zEnd) / step) + 1;
-    const geo = new THREE.BoxGeometry(0.16, 1.25, 0.16);
+    const geo = new THREE.BoxGeometry(0.16, 1.7, 0.16);
     const inst = new THREE.InstancedMesh(geo, yellowBlackMat, count * 2);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(1, 1, 1);
     let ii = 0;
@@ -733,7 +842,7 @@ for (const side of [-1, 1]) {
       const f = roadFrame(z);
       e.set(0, f.yaw, 0); q.setFromEuler(e);
       for (const side of [-1, 1]) {
-        m4.compose(new THREE.Vector3(f.x + f.rx * 7.65 * side, f.y + 0.62, f.z + f.rz * 7.65 * side), q, sc);
+        m4.compose(new THREE.Vector3(f.x + f.rx * 7.65 * side, f.y + 0.42, f.z + f.rz * 7.65 * side), q, sc);
         inst.setMatrixAt(ii++, m4);
       }
     }
@@ -745,14 +854,14 @@ for (const side of [-1, 1]) {
   for (const [zz, h, off] of [[-4, 3.6, 8.5], [-34, 2.8, 8.2]]) {
     const f = roadFrame(zz);
     const p = new THREE.Mesh(new THREE.BoxGeometry(0.5, h, 0.3), yellowBlackMat);
-    p.position.set(f.x + f.rx * off, f.y + h / 2, f.z + f.rz * off);
+    p.position.set(f.x + f.rx * off, f.y + h / 2 - 0.3, f.z + f.rz * off);
     scene.add(p);
   }
 
   // orange banner on a post near the camera (left)
   const z = -7, f = roadFrame(z);
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.2, 8), new THREE.MeshStandardMaterial({ color: 0x5b5f63, metalness: 0.7, roughness: 0.4 }));
-  pole.position.set(f.x + f.rx * -7.9, f.y + 2.1, f.z + f.rz * -7.9);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.8, 8), new THREE.MeshStandardMaterial({ color: 0x5b5f63, metalness: 0.7, roughness: 0.4 }));
+  pole.position.set(f.x + f.rx * -7.9, f.y + 1.85, f.z + f.rz * -7.9);
   scene.add(pole);
   const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 1.8), new THREE.MeshStandardMaterial({ map: makeStripeTexture('#d2521c', '#6e1f0c'), roughness: 0.7, side: THREE.DoubleSide }));
   banner.position.set(f.x + f.rx * -7.9, f.y + 3.0, f.z + f.rz * -7.9);
@@ -777,7 +886,7 @@ for (let i = 0; i < TR_N; i++) {
   if (x < trMinX) trMinX = x; if (x > trMaxX) trMaxX = x;
   if (z < trMinZ) trMinZ = z; if (z > trMaxZ) trMaxZ = z;
 }
-const _nr = { u: 0, y: 0, s: 0, d: 0, i: 0 };
+const _nr = { u: 0, y: 0, s: 0, d: 0, i: 0, ry: 0 };
 // Nearest-centreline lookup. A coarse scan (every 16 m of road) seeds the best sample, then a +/-40 m
 // refinement window around it finds the true nearest. Road samples are 4 m apart, so this matches a full
 // scan for terrain shaping while avoiding the old ring search's thousands of cell probes on far corners.
@@ -801,28 +910,64 @@ function nearestRoad(x, z) {
   const dx = x - trX[best], dz = z - trZ[best];
   _nr.u = dx * (-tz) + dz * tx;    // signed lateral offset: + = right of travel
   _nr.y = trY[best]; _nr.s = trS[best]; _nr.i = best; _nr.d = Math.sqrt(bd);
+  _nr.ry = AK.Y(clamp(trS[best] + dx * tx + dz * tz, TR_S0, TR_S1));   // road elevation at the projection (continuous along s)
   return _nr;
+}
+// Smooth base elevation field: coarse grid of inverse-distance-weighted road elevations. Gives a
+// continuous surface across switchback legs (the nearest sample's elevation flips between legs at
+// hairpins -> vertical walls) and a smooth ramp toward the road.
+const SF_CELL = 24;
+const sfX0 = trMinX - 150, sfZ0 = trMinZ - 160;
+const sfNX = Math.ceil((trMaxX - trMinX + 300) / SF_CELL) + 1;
+const sfNZ = Math.ceil((trMaxZ - trMinZ + 280) / SF_CELL) + 1;
+const sfY = new Float32Array(sfNX * sfNZ);
+{
+  const D0 = 25;
+  for (let j = 0; j < sfNZ; j++) {
+    const z = sfZ0 + j * SF_CELL;
+    for (let i = 0; i < sfNX; i++) {
+      const x = sfX0 + i * SF_CELL;
+      let sw = 0, sy = 0;
+      for (let k = 0; k < TR_N; k++) {
+        const dx = x - trX[k], dz = z - trZ[k];
+        const q = dx * dx + dz * dz + D0;
+        const w = 1 / (q * Math.sqrt(q));
+        sw += w; sy += w * trY[k];
+      }
+      sfY[j * sfNX + i] = sy / sw;
+    }
+  }
+}
+function smoothElevation(x, z) {
+  const fx = clamp((x - sfX0) / SF_CELL, 0, sfNX - 1.001), fz = clamp((z - sfZ0) / SF_CELL, 0, sfNZ - 1.001);
+  const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
+  const a = sfY[j * sfNX + i], b = sfY[j * sfNX + i + 1], c = sfY[(j + 1) * sfNX + i], d = sfY[(j + 1) * sfNX + i + 1];
+  return a + (b - a) * tx + (c - a + (d - c - b + a) * tx) * tz;
 }
 function terrainHeight(nr, x, z) {
   const d = Math.abs(nr.u);
+  // base elevation: exact (continuous along s) road elevation near the road, blending into the smooth
+  // weighted field by d=16 m so terrain between switchback legs tilts instead of forming a cliff
+  const wLocal = 1 - smoothstep(4, 16, d);
+  const baseY = smoothElevation(x, z) * (1 - wLocal) + nr.ry * wLocal;
   // relief away from the road shell; the corridor between switchback legs stays clean (steep grass bank)
   const w1 = smoothstep(8, 46, d), w2 = smoothstep(9, 22, d), w3 = smoothstep(10, 26, d);
   const big = (fbm2(x * 0.012 + 5.1, z * 0.012, 4) - 0.5) * 26;
   const mid = (fbm2(x * 0.045 + 1.7, z * 0.045 + 2.2, 3) - 0.5) * 5.0;
   const fine = (fbm2(x * 0.16 + 8.0, z * 0.16, 2) - 0.5) * 1.1;
-  // shallow ditch under the outer shoulder, rising into a small cut bank right beside the road
+  // corridor sits ~0.35 m below the road surface so grid interpolation can never poke through the asphalt
+  const carve = 0.35 - 0.33 * smoothstep(6.4, 12.0, d);
   const edge = smoothstep(6.9, 12.5, d);
-  const carve = 0.02 + 0.55 * smoothstep(6.9, 11.0, d) * (1 - 0.4 * smoothstep(13, 24, d));
-  return nr.y - carve + big * w1 + mid * w2 + fine * w3 + edge * 0.55;
+  return baseY - carve + big * w1 + mid * w2 + fine * w3 + edge * 0.55;
 }
 function terrainAt(x, z) { return terrainHeight(nearestRoad(x, z), x, z); }
 function terrainOffsetAt(x, z) { return terrainAt(x, z) - nearestRoad(x, z).y; }
 
 {
   // grid resolution follows the course bounding box so cell size stays ~9 m x ~4.5 m
-  const NU = clamp(Math.round((trMaxX - trMinX + 300) / 9), 104, 640);
-  const NZ = clamp(Math.round((trMaxZ - trMinZ + 280) / 4.5), 200, 640);
-  const pos = [], col = [], idx = [];
+  const NU = clamp(Math.round((trMaxX - trMinX + 300) / 7), 104, 700);
+  const NZ = clamp(Math.round((trMaxZ - trMinZ + 280) / 3.6), 200, 700);
+  const pos = [], col = [], uvs = [], idx = [];
   const cFor = new THREE.Color(0x33422a), cFor2 = new THREE.Color(0x4a5330), cEarth = new THREE.Color(0x5c4e36);
   const cRock = new THREE.Color(0x6a6559), cDark = new THREE.Color(0x222d1f), cAut = new THREE.Color(0x8a5f2a);
   const tmp = new THREE.Color();
@@ -836,6 +981,7 @@ function terrainOffsetAt(x, z) { return terrainAt(x, z) - nearestRoad(x, z).y; }
       const nr = nearestRoad(x, z);
       const y = terrainHeight(nr, x, z);
       pos.push(x, y, z);
+      uvs.push(x / 9, z / 9);
       const nB = fbm2(x * 0.018 + 5.1, z * 0.018, 4);
       const nS2 = fbm2(x * 0.06 + 1.7, z * 0.06, 3);
       tmp.copy(cFor).lerp(cFor2, smoothstep(0.40, 0.70, nB) * 0.85);
@@ -857,35 +1003,111 @@ function terrainOffsetAt(x, z) { return terrainAt(x, z) - nearestRoad(x, z).y; }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0 }));
+  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color(2.6, 2.45, 2.2), roughness: 0.95, metalness: 0.0 });
+  // CC0 ground PBR (PolyHaven "Aerial grass rock", 1K JPG) tiled in world XZ; loaded async on top of the
+  // vertex-colour base (the vertex colours act as a tint over the texture).
+  {
+    const L = new THREE.TextureLoader();
+    const tb = './assets/tex/ground/aerial_grass_rock_';
+    L.load(tb + 'diff_1k.jpg', (t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      terrainMat.map = t; terrainMat.needsUpdate = true;
+    });
+    L.load(tb + 'nor_gl_1k.jpg', (t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+      terrainMat.normalMap = t; terrainMat.normalScale.set(0.8, 0.8); terrainMat.needsUpdate = true;
+    });
+  }
+  const m = new THREE.Mesh(g, terrainMat);
   m.frustumCulled = false;
   scene.add(m);
 }
 
-// layered mountain silhouettes around the valley (far background)
+// far mountain range: polar heightfield ring around the valley (sits on the terrain heightfield and
+// rises into ridged-noise peaks). Baked vertex colours: slope shading + elevation tint + dusk haze
+// by distance to the road, so the ranges fade into the horizon like real atmospheric perspective.
 {
-    const mkRidge = (x0, x1, z, amp, color, seed) => {
-      const seg = 170;
-      const pos = [], idx = [];
-      for (let i = 0; i <= seg; i++) {
-        const x = x0 + (x1 - x0) * i / seg;
-        const n = fbm2(x * 0.0028 + seed, seed * 3.1, 4);
-        const y = -130 + amp * (0.30 + 0.70 * n) + amp * 0.20 * Math.sin(x * 0.007 + seed);
-        pos.push(x, y, z, x, -1000, z);
-      if (i < seg) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const CX = -1200, CZ = -650;
+  const SECT = 240, RINGS = 44;
+  const R0 = 820, R1 = 5600;
+  const tx0 = trMinX - 150, tx1 = trMaxX + 150, tz0 = trMinZ - 160, tz1 = trMaxZ + 120;
+  const radii = [];
+  for (let i = 0; i <= RINGS; i++) {
+    const t = i / RINGS;
+    radii.push(R0 + (R1 - R0) * Math.pow(t, 1.35));
+  }
+  function mountainLift(x, z, r) {
+    const t = clamp((r - 1900) / 2300, 0, 1);   // starts beyond the terrain box so there is no boundary wall
+    const s = t * t * (3 - 2 * t);
+    if (s <= 0) return 0;
+    let n = 0, amp = 1, freq = 1, norm = 0;
+    for (let o = 0; o < 5; o++) {
+      const v = fbm2(x * 0.00046 * freq + 11.3 * o + 3.1, z * 0.00046 * freq + 5.9 * o + 7.4, 3);
+      const ridge = 1 - Math.abs(2 * v - 1);
+      n += ridge * ridge * amp;
+      norm += amp; amp *= 0.52; freq *= 2.07;
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, fog: true, side: THREE.DoubleSide }));
-    m.frustumCulled = false;
-    scene.add(m);
-  };
-  mkRidge(-4000, 2400, -1900, 300, 0x3f4d59, 5);
-  mkRidge(-4800, 3000, -2800, 420, 0x364657, 13);
-  mkRidge(-5600, 3600, -3800, 560, 0x2d3c50, 29);
+    n /= norm;
+    const elev = 180 + 420 * t;
+    return s * elev * (0.22 + 1.05 * n);
+  }
+  const nVerts = (RINGS + 1) * SECT;
+  const pos = new Float32Array(nVerts * 3);
+  const liftOf = new Float32Array(nVerts);
+  const distOf = new Float32Array(nVerts);
+  for (let i = 0; i <= RINGS; i++) {
+    const r = radii[i];
+    for (let j = 0; j < SECT; j++) {
+      const a = (j / SECT) * Math.PI * 2;
+      const x = CX + Math.cos(a) * r, z = CZ + Math.sin(a) * r;
+      const nr = nearestRoad(x, z);
+      const y0 = terrainHeight(nr, x, z);
+      const inside = (x > tx0 && x < tx1 && z > tz0 && z < tz1);
+      const lift = inside ? 0 : mountainLift(x, z, r);
+      const k = i * SECT + j;
+      pos[k * 3] = x;
+      pos[k * 3 + 1] = inside ? y0 - 6 : y0 + lift;
+      pos[k * 3 + 2] = z;
+      liftOf[k] = lift;
+      distOf[k] = nr.d;
+    }
+  }
+  const idx = new Uint32Array(RINGS * SECT * 6);
+  let ii = 0;
+  for (let i = 0; i < RINGS; i++) {
+    for (let j = 0; j < SECT; j++) {
+      const j2 = (j + 1) % SECT;
+      const a = i * SECT + j, b = i * SECT + j2, c = (i + 1) * SECT + j, d = (i + 1) * SECT + j2;
+      idx[ii++] = a; idx[ii++] = c; idx[ii++] = b;
+      idx[ii++] = b; idx[ii++] = c; idx[ii++] = d;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeVertexNormals();
+  const nrm = g.attributes.normal.array;
+  const col = new Float32Array(nVerts * 3);
+  const cLow = new THREE.Color(0x2b3833), cRock = new THREE.Color(0x565b66), cHigh = new THREE.Color(0x8d8f9b);
+  const cHaze = new THREE.Color(0xc8adaa);
+  const tc = new THREE.Color();
+  for (let k = 0; k < nVerts; k++) {
+    const lift = liftOf[k];
+    tc.copy(cLow).lerp(cRock, smoothstep(60, 260, lift)).lerp(cHigh, smoothstep(300, 620, lift));
+    const nd = Math.abs(nrm[k * 3] * SUN_DIR.x + nrm[k * 3 + 1] * SUN_DIR.y + nrm[k * 3 + 2] * SUN_DIR.z);
+    const shade = 0.5 + 0.65 * nd + 0.16 * Math.max(0, nrm[k * 3 + 1]);
+    tc.multiplyScalar(shade);
+    const hf = 1 - Math.exp(-Math.pow(distOf[k] / 2700, 1.7));
+    tc.lerp(cHaze, hf);
+    col[k * 3] = tc.r; col[k * 3 + 1] = tc.g; col[k * 3 + 2] = tc.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
+  m.frustumCulled = false;
+  scene.add(m);
 }
 
 // checkpoint gantries over the road (start / finish arches come from track_props)
@@ -925,54 +1147,122 @@ const GATE_LABELS = ['CHECKPOINT 1', 'CHECKPOINT 2', 'HAIRPIN ZONE', 'HAIRPIN 4'
   }
 }
 
-// ------------------------------------------------------------------ Mt. Akina trees: cedar/fir conifers + autumn maples
-// near detail: trunk + 4 stacked 9-sided cone tiers (~84 tris); far: 2 stacked 6-sided cones (~24 tris)
-function buildConiferGeometry(tiers, sides, trunk) {
-  const parts = [];
-  const tierDef = tiers === 4
-    ? [[1.55, 3.3, 1.5], [1.24, 3.0, 3.7], [0.94, 2.7, 5.6], [0.58, 2.4, 7.4]]
-    : [[1.35, 4.6, 2.2], [0.85, 3.8, 6.0]];
-  for (const [r, h, y0] of tierDef) {
-    const g = new THREE.ConeGeometry(r, h, sides, 1, false);
-    g.translate(0, y0 + h / 2, 0);
-    parts.push(g);
+// ------------------------------------------------------------------ Mt. Akina trees: alpha-card conifers + autumn maples
+// Each tree is 3 crossed alpha-cutout cards (6 tris) with a canvas-painted needle / leaf texture, instanced
+// like before. Feathery painted silhouettes read far more natural than stacked cones.
+function makeConiferCardTexture() {
+  const W = 640, H = 1024;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const rnd = mulberry32(1337);
+  const cx = W / 2, top = 16, bottom = H - 20, span = bottom - top;
+  const tiers = 8;
+  const rAt = (y) => {
+    const t = clamp((y - top) / span, 0, 1);
+    return (300 * Math.pow(t, 0.80) + 8) * (0.78 + 0.22 * Math.abs(Math.sin((t * tiers + 0.1) * Math.PI)));
+  };
+  // solid core so the crown isn't see-through
+  g.fillStyle = 'rgb(14, 28, 16)';
+  for (let y = top + 8; y < bottom; y += 3) {
+    const r = rAt(y) * 0.74;
+    g.fillRect(cx - r, y, r * 2, 3.6);
   }
-  if (trunk) {
-    const t = new THREE.CylinderGeometry(0.16, 0.26, 2.4, 6);
-    t.translate(0, 1.2, 0);
-    parts.push(t);
+  // feathery needle strokes
+  g.lineCap = 'round';
+  for (let i = 0; i < 20000; i++) {
+    const y = top + rnd() * span;
+    const r = rAt(y);
+    const u = rnd() * 2 - 1;
+    const side = u < 0 ? -1 : 1;
+    const ax = cx + u * r * (0.55 + rnd() * 0.48);
+    const light = rnd();
+    const hue = 104 + Math.floor(rnd() * 24);
+    const sat = 26 + Math.floor(rnd() * 22);
+    const lig = Math.floor(8 + light * 13 + (1 - Math.abs(u)) * 3);
+    g.strokeStyle = `hsla(${hue},${sat}%,${lig}%,${0.5 + rnd() * 0.5})`;
+    g.lineWidth = 0.9 + rnd() * 1.6;
+    const ang = side * (0.35 + rnd() * 0.9) + 0.3 + rnd() * 0.45;
+    const len = 5 + rnd() * 13;
+    g.beginPath(); g.moveTo(ax, y);
+    g.lineTo(ax + Math.sin(ang) * len, y + Math.cos(ang) * len * 0.45);
+    g.stroke();
   }
-  return mergeGeometries(parts, false);
+  // a few darker branches for depth
+  for (let i = 0; i < 260; i++) {
+    const y = top + 20 + rnd() * (span - 20);
+    const r = rAt(y);
+    const side = rnd() < 0.5 ? -1 : 1;
+    g.strokeStyle = `rgba(14,26,15,${0.35 + rnd() * 0.3})`;
+    g.lineWidth = 1.5 + rnd() * 2.2;
+    g.beginPath();
+    g.moveTo(cx + side * 4, y + 5);
+    g.quadraticCurveTo(cx + side * r * 0.5, y + 4, cx + side * r * (0.75 + rnd() * 0.2), y + rnd() * 10 - 2);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
-function buildMapleGeometry() {
+function makeMapleCardTexture() {
+  const W = 512, H = 512;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const rnd = mulberry32(4242);
+  const blobs = [[256, 190, 150, 118], [168, 250, 110, 92], [346, 244, 112, 96], [238, 320, 118, 82], [290, 140, 96, 76], [180, 138, 86, 70]];
+  g.fillStyle = 'rgb(92, 34, 10)';
+  for (const [bx, by, rx, ry] of blobs) {
+    g.beginPath(); g.ellipse(bx, by, rx * 0.86, ry * 0.86, 0, 0, Math.PI * 2); g.fill();
+  }
+  for (let i = 0; i < 7000; i++) {
+    const b = blobs[Math.floor(rnd() * blobs.length)];
+    const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd());
+    const x = b[0] + Math.cos(a) * b[2] * rr * 1.02;
+    const y = b[1] + Math.sin(a) * b[3] * rr * 1.02;
+    const warm = rnd();
+    const hue = 14 + warm * 24;                 // rust red -> orange -> amber
+    const sat = 46 + rnd() * 24;
+    const lig = 17 + rnd() * 20 + (1 - y / H) * 6;
+    g.fillStyle = `hsla(${hue},${sat}%,${lig}%,${0.55 + rnd() * 0.45})`;
+    const sz = 1.6 + rnd() * 3.2;
+    g.beginPath(); g.ellipse(x, y, sz, sz * (0.6 + rnd() * 0.5), rnd() * 3.14, 0, Math.PI * 2); g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+function buildCardTreeGeo(w, h, y0, planes) {
   const parts = [];
-  const blobs = [[1.0, 0, 3.4, 0, 1.0], [0.72, 0.85, 2.7, 0.25, 2.0], [0.68, -0.8, 2.9, -0.3, 3.0], [0.62, 0.1, 4.1, 0.5, 4.0]];
-  for (const [sc, ox, oy, oz, sd] of blobs) {
-    const g = new THREE.IcosahedronGeometry(1, 1);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const k = 0.84 + hash2(i * 3.1 + sd, 7.7) * 0.30;
-      p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.86, p.getZ(i) * k);
-    }
-    g.computeVertexNormals();
-    g.scale(sc * 1.25, sc * 1.05, sc * 1.25);
-    g.translate(ox, oy, oz);
+  for (let k = 0; k < planes; k++) {
+    const g = new THREE.PlaneGeometry(w, h, 1, 1);
+    g.translate(0, y0 + h / 2, 0);
+    g.rotateY(k * Math.PI / planes);
     parts.push(g);
   }
   return mergeGeometries(parts, false);
 }
 {
   const rnd = mulberry32(2323);
-  const coniferNear = buildConiferGeometry(4, 9, true);
-  const coniferFar = buildConiferGeometry(2, 6, false);
-  const mapleGeo = buildMapleGeometry();
+  const coniferGeo = buildCardTreeGeo(5.6, 9.0, 0.5, 3);
+  const mapleGeo = buildCardTreeGeo(4.6, 4.6, 1.1, 3);
   const trunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 3.2, 6); trunkGeo.translate(0, 1.6, 0);
-  const conMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.0, flatShading: true, envMapIntensity: 0.25 });
-  const mapleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.25 });
+  const conMat = new THREE.MeshStandardMaterial({ map: makeConiferCardTexture(), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.3 });
+  // real 3D pine (CC0 PolyHaven pine_sapling_small) rendered to an alpha card in Blender; canvas card is the fallback
+  new THREE.TextureLoader().load('./assets/trees/pine_card_1.png', (t) => {
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    conMat.map = t; conMat.needsUpdate = true;
+  });
+  const mapleMat = new THREE.MeshStandardMaterial({ map: makeMapleCardTexture(), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.3 });
+  // real 3D broadleaf (CC0 PolyHaven island_tree_02) rendered in Blender and recoloured to autumn; canvas card is fallback
+  new THREE.TextureLoader().load('./assets/trees/maple_card.png', (t) => {
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    mapleMat.map = t; mapleMat.needsUpdate = true;
+  });
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.95, metalness: 0.0 });
   const N_NEAR = 1300, N_FAR = 4600, N_MAPLE = 360;
-  const nearInst = new THREE.InstancedMesh(coniferNear, conMat, N_NEAR);
-  const farInst = new THREE.InstancedMesh(coniferFar, conMat, N_FAR);
+  const nearInst = new THREE.InstancedMesh(coniferGeo, conMat, N_NEAR);
+  const farInst = new THREE.InstancedMesh(coniferGeo, conMat, N_FAR);
   const mapleInst = new THREE.InstancedMesh(mapleGeo, mapleMat, N_MAPLE);
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, N_NEAR + N_MAPLE);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3();
@@ -982,34 +1272,27 @@ function buildMapleGeometry() {
     const f = roadFrame(-s);
     const x = f.x + f.rx * lat, z = f.z + f.rz * lat;
     const nr = nearestRoad(x, z);
-    if (Math.abs(nr.u) < 11.4) return false;
+    if (Math.abs(nr.u) < 13.2) return false;   // keep the wide card crowns out of the chase-camera's face
     const y = terrainAt(x, z) - 0.25;
     e.set(0, rnd() * 6.28, 0); q.setFromEuler(e); sc.set(scale, scale * (0.92 + rnd() * 0.22), scale);
     m4.compose(pos3.set(x, y, z), q, sc);
     if (isMaple) {
       if (nMaple >= N_MAPLE) return false;
       mapleInst.setMatrixAt(nMaple, m4);
-      const warm = rnd();
-      col.setRGB(0.78 + warm * 0.22, 0.34 + warm * 0.20, 0.10 + warm * 0.06);   // burnt orange -> amber -> rust red
+      col.setHSL(0.05 + rnd() * 0.05, 0.08 + rnd() * 0.22, 0.84 + rnd() * 0.16);   // subtle tint over the painted leaves
       mapleInst.setColorAt(nMaple, col);
       nMaple++;
     } else if (scale >= 0.72 && nNear < N_NEAR && rnd() < 0.34) {
       nearInst.setMatrixAt(nNear, m4);
-      const hue = 0.30 + rnd() * 0.08, sg = 0.30 + rnd() * 0.20;
-      col.setHSL(hue, sg, 0.085 + rnd() * 0.075);
+      col.setHSL(0.28 + rnd() * 0.06, 0.05 + rnd() * 0.20, 0.80 + rnd() * 0.20);     // tint variation over the needle texture
       nearInst.setColorAt(nNear, col);
       nNear++;
     } else {
       if (nFar >= N_FAR) return false;
       farInst.setMatrixAt(nFar, m4);
-      const hue = 0.29 + rnd() * 0.09, sg = 0.28 + rnd() * 0.20;
-      col.setHSL(hue, sg, 0.075 + rnd() * 0.065);
+      col.setHSL(0.27 + rnd() * 0.07, 0.05 + rnd() * 0.18, 0.76 + rnd() * 0.24);
       farInst.setColorAt(nFar, col);
       nFar++;
-    }
-    if (nTrunk < N_NEAR + N_MAPLE && (isMaple || scale >= 0.72)) {
-      m4.compose(pos3, q, sc);
-      trunkInst.setMatrixAt(nTrunk++, m4);
     }
     return true;
   };
@@ -1310,7 +1593,7 @@ const composer = new EffectComposer(renderer);
 composer.setSize(W, H);
 composer.addPass(new RenderPass(scene, camera));
 
-const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.38, 0.25, 1.9);
+const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.34, 0.25, 2.1);
 composer.addPass(bloom);
 
 const gradeShader = {
@@ -1401,7 +1684,7 @@ composer.addPass(new OutputPass());
 
 // Render scale: post targets (scene render + bloom + grade) run at 80% of 1920x1080 and OutputPass upscales to the
 // full canvas. HUD is DOM so it stays native; this keeps frame time inside the 60 fps budget on integrated GPUs.
-const RENDER_SCALE = 0.64;
+const RENDER_SCALE = 0.8;
 composer.setPixelRatio(RENDER_SCALE);
 gradePass.uniforms.uRes.value.set(W * RENDER_SCALE, H * RENDER_SCALE);
 // frame-level renderer.info totals (reset once per rendered frame; see renderStats() hook)
@@ -1530,6 +1813,122 @@ const SPLITS = [0.25, 0.5, 0.75];      // split checkpoints (fraction of ROAD_RA
 
 function clampLat(v) { return clamp(v, -RAIL_HALF + 0.5, RAIL_HALF - 0.5); }
 function roadLen(z) { return START_Z - z; }
+
+// ------------------------------------------------------------------ story-mode hooks (inert in free mode: story.enabled=false, SEG.active=false, EV empty)
+// Chapter segments use absolute s-coordinates measured from START_Z (0). When SEG.active, resetRace shifts the
+// whole grid behind SEG.startS, splits/finish/HUD are evaluated against the segment, and free-mode records are untouched.
+const story = { enabled: false, hook: null, paused: false, chapterEnded: false };
+const SEG = { active: false, startS: 0, endS: ROAD_RANGE, startLabel: null, endLabel: null };
+const EV = new Map(); // event type -> Set<listener>
+let evtCount = 0;
+
+function on(type, fn) {
+  if (typeof fn !== 'function') return () => {};
+  let set = EV.get(type);
+  if (!set) { set = new Set(); EV.set(type, set); }
+  if (!set.has(fn)) { set.add(fn); evtCount++; }
+  return () => off(type, fn);
+}
+function off(type, fn) {
+  const set = EV.get(type);
+  if (!set || !set.has(fn)) return;
+  set.delete(fn);
+  evtCount = Math.max(0, evtCount - 1);
+  if (set.size === 0) EV.delete(type);
+}
+// synchronous event dispatch; zero work when nobody listens (free mode)
+function emit(type, payload) {
+  if (evtCount === 0) return;
+  const set = EV.get(type);
+  if (!set || set.size === 0) return;
+  for (const fn of set) {
+    try { fn(payload); } catch (err) { console.error('[game] listener failed for ' + type, err); }
+  }
+}
+// invoke the story engine hook exactly once per game step (or per rAF frame when the step does not run)
+function storyStep(dt, inStep) {
+  const hook = story.hook;
+  if (!hook) return;
+  try { hook.onTick(dt, { inStep: !!inStep }); }
+  catch (err) { console.error('[story] onTick failed', err); }
+}
+
+// chapter segment switching: rebuilds #progbar ticks and #proglabels for the active range and invalidates HUD caches
+function setSegment(seg) {
+  if (seg) {
+    SEG.active = true;
+    SEG.startS = seg.startS ?? 0;
+    SEG.endS = seg.endS ?? ROAD_RANGE;
+    SEG.startLabel = seg.startLabel || null;
+    SEG.endLabel = seg.endLabel || null;
+  } else {
+    SEG.active = false;
+    SEG.startS = 0;
+    SEG.endS = ROAD_RANGE;
+    SEG.startLabel = null;
+    SEG.endLabel = null;
+  }
+  rebuildProgressBar();
+}
+function getSegment() {
+  return { active: SEG.active, startS: SEG.startS, endS: SEG.endS };
+}
+function rebuildProgressBar() {
+  const startS = SEG.active ? SEG.startS : 0;
+  const endS = SEG.active ? SEG.endS : ROAD_RANGE;
+  const range = Math.max(1, endS - startS);
+  const bar = document.getElementById('progbar');
+  if (bar) {
+    for (const el of Array.from(bar.querySelectorAll('.ptick'))) el.remove();
+    for (const z of GATE_Z) {
+      const s = roadLen(z);
+      if (SEG.active && !(s > startS && s < endS)) continue;
+      const tick = document.createElement('i');
+      tick.className = 'ptick';
+      tick.style.left = (SEG.active ? ((s - startS) / range * 100) : (s / ROAD_RANGE * 100)).toFixed(2) + '%';
+      bar.appendChild(tick);
+    }
+  }
+  const labelSpans = document.querySelectorAll('#proglabels span');
+  const startLabelEl = document.querySelector('#proglabels .start') || labelSpans[0] || null;
+  const finLabel = document.querySelector('#proglabels .fin');
+  if (startLabelEl) startLabelEl.textContent = SEG.active ? (SEG.startLabel || ('START · ' + startS + ' M')) : 'START';
+  if (finLabel) finLabel.textContent = SEG.active ? (SEG.endLabel || ('FINISH · ' + endS + ' M')) : ('FINISH · AKINA ' + ROAD_RANGE + ' M');
+  const progText = document.getElementById('progtext');
+  if (progText) progText.textContent = '0 / ' + range + ' M';
+  delete HUDC.progText; delete HUDC.progFill; delete HUDC.progDot;
+}
+function attachStory(hook) {
+  if (!hook || typeof hook.onTick !== 'function') return () => {};
+  story.hook = hook;
+  story.enabled = true;
+  return () => {
+    if (story.hook === hook) {
+      story.hook = null;
+      story.enabled = false;
+      story.paused = false;
+      story.chapterEnded = false;
+    }
+  };
+}
+function setStoryPaused(v) { story.paused = !!v; }
+function setStoryChapterEnded(v) { story.chapterEnded = !!v; }
+function getStoryRuntime() {
+  return {
+    mode: story.enabled,
+    paused: story.paused,
+    chapterEnded: story.chapterEnded,
+    segment: { active: SEG.active, startS: SEG.startS, endS: SEG.endS },
+  };
+}
+// finish payload shared by segment arrival and full-course finish (allocated only once per run)
+function makeFinishPayload(kind, endS, finishTime) {
+  return {
+    kind, endS, time: state.time, finishTime, pos: state.pos,
+    splits: [state.splits[0], state.splits[1], state.splits[2]],
+    railHit: state.railHit, playerZ: player.z, aiZ: aiCars.map((a) => a.z),
+  };
+}
 
 // signed curvature of the road centreline (1/m): positive = bends toward +lat (right) while driving forward
 function roadCurv(z) {
@@ -1792,6 +2191,10 @@ const player = {
 };
 const AI_TOTAL = aiCars.length + 1;
 
+// story event edge snapshots (plain scalars + preallocated AI z buffer; only written when the race steps)
+let prevPosFrame = PLAYER_START_POS, prevRailHit = 0, prevNitroActive = false, prevNitroLock = false;
+const prevAiZ = new Float64Array(7);
+
 // transient visual smoothing state (never read by gameplay logic)
 const VIS = {
   roll: 0, pitch: 0, heave: 0, heaveV: 0,
@@ -1815,7 +2218,15 @@ const fxCtx = {
   player, state, hero, camera, fx: 0, fy: 0, fz: 0, ftx: 0, fty: 0, ftz: 0, frx: 0, frz: 0, roadFrame,
 };
 
-function resetRace() {
+function resetRace(opts) {
+  // optional story arguments: {startS?, endS?, story?, startLabel?, endLabel?}; no args keeps the free-mode grid/behavior
+  if (opts) {
+    if (opts.startS !== undefined || opts.endS !== undefined) {
+      setSegment({ startS: opts.startS ?? 0, endS: opts.endS ?? ROAD_RANGE, startLabel: opts.startLabel, endLabel: opts.endLabel });
+    }
+    if (opts.story === false) setSegment(null);
+  }
+  story.chapterEnded = false;
   state.phase = 'racing';
   setUiPaused(false);
   state.time = 0;
@@ -1857,9 +2268,29 @@ function resetRace() {
     ai.v = 0;
     ai.finished = false; ai.finishTime = 0;
   });
+  // story chapter segment: shift the whole starting grid relatively so the chapter start line sits at s = SEG.startS
+  // (player.z = 11 - startS, aiCars[i].z = AI_GRID_Z[i] - startS); the standard grid constants above stay untouched
+  if (SEG.active) {
+    const shift = SEG.startS;
+    player.z = PLAYER_START_Z - shift;
+    player.lat = PLAYER_START_LAT;
+    aiCars.forEach((ai, i) => {
+      ai.z = AI_GRID_Z[i] - shift;
+      ai.lat = AI_LANES[i];
+      ai.targetLat = AI_LANES[i];
+    });
+    state.pos = PLAYER_START_POS;
+    state.time = 0;
+  }
+  // story event edge snapshots
+  prevPosFrame = PLAYER_START_POS;
+  prevRailHit = 0;
+  prevNitroActive = false;
+  prevNitroLock = false;
   overlay.style.display = 'none';
   // GO! flash is driven deterministically by state.time in updateHUD (0..1.8 s, fading with the start lights); no wall-clock timers
   setHudWarn('GO!', '#7dffa0', '1');
+  emit('raceStart', { startS: SEG.startS, endS: SEG.endS, story: SEG.active, time: 0 });
 }
 
 function showOverlay(title, sub, opts) {
@@ -2077,7 +2508,15 @@ function updateGearRpm(dt) {
 
 function stepGame(dt) {
   if (state.phase !== 'racing') return;
+  if (story.enabled && (story.paused || story.chapterEnded)) return;
   state.time += dt;
+  // story event snapshot (player + AI z before any movement); only captured when listeners exist (free mode zero cost)
+  const snap = evtCount > 0;
+  let snapPlayerZ = 0;
+  if (snap) {
+    snapPlayerZ = player.z;
+    for (let i = 0; i < aiCars.length; i++) prevAiZ[i] = aiCars[i].z;
+  }
 
   // ---------------- inputs & timers
   const forward = !!(keys.KeyW || keys.ArrowUp);
@@ -2239,6 +2678,7 @@ function stepGame(dt) {
         hf.seq++; hf.kind = 1; hf.side = side;
         hf.strength = clamp(intoWall / 10, 0.55, 1.0); hf.time = state.time;
         player.railCool = TUNE.railCool;
+        emit('railHit', { count: state.railHit, time: state.time, s: roadLen(player.z), side, strength: hf.strength });
       }
       player.latV *= TUNE.railLatDamp;     // scrub the into-wall component along the barrier
     }
@@ -2277,15 +2717,22 @@ function stepGame(dt) {
   if (player.v > state.topSpeed) state.topSpeed = player.v;
   const splitProg = roadLen(player.z);
   for (let si = 0; si < 3; si++) {
-    if (state.splits[si] === 0 && splitProg >= ROAD_RANGE * SPLITS[si]) {
+    const splitS = ROAD_RANGE * SPLITS[si];
+    // story segments only write/emit splits strictly after the chapter start and not past the chapter end
+    const okSeg = !SEG.active || (splitS > SEG.startS && splitS <= SEG.endS);
+    if (state.splits[si] === 0 && splitProg >= splitS && okSeg) {
       state.splits[si] = state.time;
-      const bs = state.best > 0 && state.bestSplits ? state.bestSplits : null;
-      if (bs && bs[si] > 0) {
-        const d = state.time - bs[si];
-        if (d < -0.005) showToast('-' + Math.abs(d).toFixed(2), 'good');
-        else if (d > 0.005) showToast('+' + d.toFixed(2), 'bad');
-        else showToast('0.00', 'gold');
+      if (!SEG.active) {
+        const bs = state.best > 0 && state.bestSplits ? state.bestSplits : null;
+        if (bs && bs[si] > 0) {
+          const d = state.time - bs[si];
+          if (d < -0.005) showToast('-' + Math.abs(d).toFixed(2), 'good');
+          else if (d > 0.005) showToast('+' + d.toFixed(2), 'bad');
+          else showToast('0.00', 'gold');
+        }
       }
+      // state.pos here is the previous frame's rank; the story engine formats against live state on onTick
+      emit('split', { index: si, s: splitS, time: state.time, pos: state.pos, railHit: state.railHit });
     }
   }
 
@@ -2571,11 +3018,45 @@ function stepGame(dt) {
   for (let k = 0; k < aiN; k++) if (prog(aiCars[k]) > myProg) ahead++;
   state.pos = ahead + 1;
 
+  // story events after the ranking update (prevPos/pos span the frame; prevAiZ was captured at step entry)
+  if (state.pos !== prevPosFrame) {
+    emit('positionChange', { prevPos: prevPosFrame, pos: state.pos, time: state.time, s: myProg });
+  }
+  if (snap) {
+    for (let i = 0; i < aiN; i++) {
+      const ai = aiCars[i];
+      if (prevAiZ[i] < snapPlayerZ && player.z < ai.z) {
+        emit('overtake', { aiIndex: i, name: ai.name, prevPos: prevPosFrame, pos: state.pos, time: state.time, s: myProg, playerZ: player.z, aiZ: ai.z });
+      } else if (prevAiZ[i] > snapPlayerZ && ai.z < player.z) {
+        emit('overtaken', { aiIndex: i, name: ai.name, prevPos: prevPosFrame, pos: state.pos, time: state.time, s: myProg, playerZ: player.z, aiZ: ai.z });
+      }
+    }
+  }
+  prevPosFrame = state.pos;
+
   const rf = roadFrame(player.z);
   const driftDirNow = Math.sign(player.latV) || Math.sign(player.steer);
   player.yaw = rf.yaw + clamp(-(player.latV / 18 + player.drift * driftDirNow * 0.22), -0.38, 0.38);
 
+  // story mode: short chapter arrival at SEG.endS stops the step here without reusing phase='finished'.
+  // Arrival takes priority over the void check: the engine consumes this finish event inside storyStep first.
+  if (SEG.active && !story.chapterEnded && SEG.endS < ROAD_RANGE && roadLen(player.z) >= SEG.endS) {
+    story.chapterEnded = true;
+    prevRailHit = state.railHit; prevNitroActive = player.nitroActive; prevNitroLock = player.nitroLock;
+    emit('finish', makeFinishPayload('segment', SEG.endS, 0));
+    storyStep(dt, true);
+    return;
+  }
+
   if (player.z <= FINISH_Z) {
+    if (SEG.active) {
+      // story full-course chapter: set phase/finishTime and clean toasts, but skip best records, SPLITS_KEY and showOverlay
+      state.phase = 'finished';
+      state.finishTime = state.time;
+      if (hudToast) hudToast.className = '';
+      if (hudPosPop) hudPosPop.className = '';
+      emit('finish', makeFinishPayload('finish', SEG.endS, state.finishTime));
+    } else {
     state.phase = 'finished';
     state.finishTime = state.time;
     const prevBest = state.best;
@@ -2614,7 +3095,13 @@ function stepGame(dt) {
         { k: '最高速度 · TOP SPEED', v: String(Math.round(state.topSpeed * 3.6)), sub: 'KM/H', cls: '' },
       ],
     });
+    emit('finish', makeFinishPayload('finish', SEG.endS, state.finishTime));
+    }
   }
+  prevRailHit = state.railHit;
+  prevNitroActive = player.nitroActive;
+  prevNitroLock = player.nitroLock;
+  storyStep(dt, true);
 }
 
 // ------------------------------------------------------------------ per-frame visual update
@@ -2855,6 +3342,8 @@ function updateStartLights() {
 function updateHUD(t, dt) {
   updateStartLights();
   const phase = state.phase;
+  // story segments measure progress across [SEG.startS, SEG.endS]; free mode keeps 0..ROAD_RANGE
+  const range = SEG.active ? Math.max(1, SEG.endS - SEG.startS) : ROAD_RANGE;
 
   // GO! flash for the launch window (state.time 0..1.8 s, deterministic; fades 1.5 -> 1.8 s with the lights),
   // then hand #offroad over to the off-road warning for the rest of the race.
@@ -2870,7 +3359,7 @@ function updateHUD(t, dt) {
   if (phase === 'ready') {
     hudText(hudTimer, 'timer', '00:00:00');
     hudText(hudSpeed, 'speed', '0');
-    hudText(hudProgText, 'progText', '0 / ' + ROAD_RANGE + ' M');
+    hudText(hudProgText, 'progText', '0 / ' + range + ' M');
     hudStyle(hudProgFill, 'progFill', 'width', '0%');
     hudStyle(hudProgDot, 'progDot', 'left', '0%');
     hudStyle(hudN2o, 'n2oW', 'width', (clamp(player.nitro, 0, 1) * 100).toFixed(1) + '%');
@@ -2924,10 +3413,12 @@ function updateHUD(t, dt) {
   hudStyle(hudN2o, 'n2oW', 'width', (clamp(player.nitro, 0, 1) * 100).toFixed(1) + '%');
   hudClass(hudN2oRow, 'n2oOn', 'active', !!player.nitroActive);
 
-  // course progress
-  const prog = finished ? ROAD_RANGE : clamp(roadLen(player.z), 0, ROAD_RANGE);
-  hudText(hudProgText, 'progText', Math.round(prog) + ' / ' + ROAD_RANGE + ' M');
-  const frac = prog / ROAD_RANGE;
+  // course progress (story segments: clamp to the chapter range, frozen at the end once a short chapter has ended)
+  const prog = SEG.active
+    ? clamp((story.chapterEnded ? SEG.endS : roadLen(player.z)) - SEG.startS, 0, range)
+    : (finished ? ROAD_RANGE : clamp(roadLen(player.z), 0, ROAD_RANGE));
+  hudText(hudProgText, 'progText', Math.round(prog) + ' / ' + range + ' M');
+  const frac = prog / range;
   const pct = Math.max(1.5, frac * 100).toFixed(2) + '%';
   hudStyle(hudProgFill, 'progFill', 'width', pct);
   hudStyle(hudProgDot, 'progDot', 'left', pct);
@@ -2981,7 +3472,10 @@ function tick(now) {
     return;
   }
   const w0 = performance.now();
-  if (state.phase === 'racing') stepGame(dt);
+  // story mode: stepGame already invokes onTick once per step; when the step does not run (paused / chapterEnded /
+  // ready / finished) the hook is driven from here so the story clock keeps advancing (never both in one frame)
+  if (state.phase === 'racing' && !story.paused && !story.chapterEnded) stepGame(dt);
+  else if (story.hook) storyStep(dt, false);
   updateScene(t, dt);
   updateHUD(t, dt);
   updateAudio(dt, false);
@@ -2994,27 +3488,20 @@ function tick(now) {
 }
 
 // progress bar: tick marks at the checkpoint gates, range label derived from the course length
-{
-  const bar = document.getElementById('progbar');
-  if (bar) {
-    for (const el of Array.from(bar.querySelectorAll('.ptick'))) el.remove();
-    for (const z of GATE_Z) {
-      const tick = document.createElement('i');
-      tick.className = 'ptick';
-      tick.style.left = (roadLen(z) / ROAD_RANGE * 100).toFixed(2) + '%';
-      bar.appendChild(tick);
-    }
-  }
-  const finLabel = document.querySelector('#proglabels .fin');
-  if (finLabel) finLabel.textContent = 'FINISH · AKINA ' + ROAD_RANGE + ' M';
-  const progText = document.getElementById('progtext');
-  if (progText) progText.textContent = '0 / ' + ROAD_RANGE + ' M';
-}
+// (setSegment(null) restores the free-mode 0..ROAD_RANGE scale; story chapters call setSegment via resetRace)
+setSegment(null);
 
-showOverlay('MT. AKINA', '秋名山 · 下山计时赛 · ' + (ROAD_RANGE / 1000).toFixed(1) + ' KM · 8 车同场', {
-  kicker: 'AKINA DOWNHILL',
-  cta: '按 ENTER 开始比赛',
-});
+// explicit story entry: play.html?story=1 (free mode keeps the original overlay + Enter/R flow untouched)
+const STORY_MODE = new URLSearchParams(location.search).get('story') === '1';
+if (STORY_MODE) {
+  document.documentElement.classList.add('story-mode');
+  overlay.style.display = 'none';
+} else {
+  showOverlay('MT. AKINA', '秋名山 · 下山计时赛 · ' + (ROAD_RANGE / 1000).toFixed(1) + ' KM · 8 车同场', {
+    kicker: 'AKINA DOWNHILL',
+    cta: '按 ENTER 开始比赛',
+  });
+}
 requestAnimationFrame(tick);
 
 // test hooks for headless verification
@@ -3030,6 +3517,28 @@ window.__game = {
   fxStats() { return fxSys.stats(); },
   cornerSpeedAt,
   roadCurv,
+  // story-mode hooks (see contract: inert in free mode unless the story engine attaches)
+  setSegment,
+  getSegment,
+  attachStory,
+  setStoryPaused,
+  setStoryChapterEnded,
+  getStoryRuntime,
+  on,
+  off,
+  roadLen,
+  constants: Object.freeze({
+    COURSE_LEN,
+    ROAD_RANGE,
+    SPLITS: Object.freeze(SPLITS.slice()),
+    PLAYER_START_Z,
+    PLAYER_START_LAT,
+    PLAYER_START_POS,
+    AI_GRID_Z: Object.freeze(AI_GRID_Z.slice()),
+    AI_LANES: Object.freeze(AI_LANES.slice()),
+    AI_NAMES: Object.freeze(AI_NAMES.slice()),
+    FINISH_Z,
+  }),
   // renderer.info totals for the last rendered frame (all composer passes) + frame/work EMA timings
   renderStats() {
     const r = renderer.info.render, m = renderer.info.memory;
@@ -3041,7 +3550,10 @@ window.__game = {
   },
   simulate(seconds, dt = 1 / 60, keyMap = {}) {
     Object.assign(keys, keyMap);
-    for (let s = 0; s < seconds; s += dt) stepGame(dt);
+    for (let s = 0; s < seconds; s += dt) {
+      if (state.phase === 'racing' && !story.paused && !story.chapterEnded) stepGame(dt);
+      else if (story.hook) storyStep(dt, false);
+    }
     for (const k in keyMap) keys[k] = false;
   },
   renderNow(t = performance.now() / 1000) {
@@ -3051,3 +3563,8 @@ window.__game = {
   },
 };
 window.__ready = true;
+if (STORY_MODE) {
+  import('./story_engine.js')
+    .then((m) => m.bootStory(window.__game))
+    .catch((err) => console.error('[story] boot failed', err));
+}

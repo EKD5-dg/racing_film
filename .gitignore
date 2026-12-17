@@ -10,6 +10,7 @@ web/.zcode-site/
 
 # ZCode local workflow artifacts
 web/.zcode/
+.zcode/
 
 # early numpy/PIL pixel-render experiment outputs (large, regenerable)
 out/

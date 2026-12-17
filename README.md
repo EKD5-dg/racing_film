@@ -1,6 +1,6 @@
 # Racing Film — 秋名山下山赛（纯代码 Three.js 项目）
 
-纯代码（无任何外部 3D 模型 / 贴图资产，所有几何、贴图、声音均由代码生成）的赛车项目，包含两条独立产物：
+以纯代码为主的赛车项目：几何、车体、音效由代码生成；可玩版为提升真实感引入了少量 CC0 资产（`web/assets/`：PolyHaven HDRI 天空、PolyHaven/ambientCG 的沥青与地表 PBR 贴图、Blender 渲染的松树/秋叶面片贴图；加载失败时自动回退到程序化贴图）。包含两条独立产物：
 
 1. **可玩版游戏**：`web/play.html` —— 对标《极限竞速：地平线》风格、按真实秋名山（榛名山）比例做大的下山计时赛，5.0 km、29 个弯、5 连发卡弯、8 车同场。
 2. **电影级短片管线**：`web/main.js` + `web/render.js` + `web/audio.py` + `web/mux.py` —— 离线逐帧渲染 Forza 风格夕阳海岸赛车镜头，12 秒成片在 `out_coast/`。
@@ -81,7 +81,7 @@ racing_film/
 - Node.js ≥ 18（当前用 v24 验证）
 - 浏览器：Chrome / Edge（WebGL2）；自动化截图使用 `puppeteer-core` 驱动本机 Edge：
   `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
-- 无网络依赖，无外部资产；`three` 与 `puppeteer-core` 在 `web/node_modules`（`npm install` 可重建）。
+- 无网络依赖；`three` 与 `puppeteer-core` 在 `web/node_modules`（`npm install` 可重建）；`web/assets/` 下为 CC0 贴图/HDRI/树卡（缺省时回退程序化贴图）。
 
 ## 测试 / QA
 

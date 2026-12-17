@@ -934,14 +934,14 @@ export function createTrackProps(scene, opts) {
       _camU.set(0, 1, 0).applyQuaternion(cam.quaternion);
       _sunW.copy(sunDir).multiplyScalar(4500).add(cam.position);
       _sunN.copy(_sunW).project(cam);
-      const inFront = _sunN.z > -1 && _sunN.z < 1;
+      const inFront = _camF.dot(sunDir) > 0.02;   // sun in front of the camera (z_ndc alone is fooled behind it)
       const ax = Math.max(Math.abs(_sunN.x), Math.abs(_sunN.y));
       let vis = inFront ? clamp(1 - smoothstep(0.70, 1.24, ax), 0, 1) : 0;
       if (vis > 0.002) {
         // cheap occlusion probe against the hillside along the sun ray
         for (let d = 26; d <= 560; d += 26) {
           _tmp.copy(sunDir).multiplyScalar(d).add(cam.position);
-          if (_tmp.z > 110 || _tmp.z < -1700) continue;
+          if (_tmp.z > 110 || _tmp.z < -5300) continue;
           if (_tmp.y < terrainAt(_tmp.x, _tmp.z) + 2.0) { vis = 0; break; }
         }
       }
