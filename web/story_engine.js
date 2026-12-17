@@ -3274,6 +3274,21 @@ export async function bootStory(gameApi) {
     idx = 0;
     if (!isDone && CHAPTERS[0]) save.chapter = CHAPTERS[0].id;
   }
+  // 标题页章节选择：play.html?story=1&chapter=chN（只允许已解锁章节；ch0 永远可选）
+  try {
+    const urlChapter = new URLSearchParams(location.search).get('chapter');
+    if (urlChapter && !isDone) {
+      const ui = CHAPTERS.findIndex((c) => c && c.id === urlChapter);
+      const open = ui === 0 || (Array.isArray(save.unlocked && save.unlocked.chapters)
+        && save.unlocked.chapters.includes(urlChapter));
+      if (ui >= 0 && open) {
+        idx = ui;
+        save.chapter = urlChapter;
+        engine.chapterIndex = ui;
+        persistSave();
+      }
+    }
+  } catch (err) { /* 非浏览器环境没有 location */ }
   engine.chapterIndex = idx;
 
   // attach story hook（stepGame 末尾 / 非 racing 帧 tick 各一次）

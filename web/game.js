@@ -1935,6 +1935,16 @@ function roadCurv(z) {
   return AK.kappa(clamp(-z, AK.S0 + 1, AK.S1 - 1));
 }
 
+// 视觉滑移角：正常走线只露出很小的车头偏角；手刹漂移时车头明显指向弯内（drift 负责额外甩尾角）
+function driftVisualYaw(p, speedAbs) {
+  const slip = Math.atan2(p.latV, Math.max(6, speedAbs));
+  const dir = Math.sign(p.latV) || Math.sign(p.steer) || 0;
+  const driftYaw = p.drift * dir * (0.18 + 0.14 * Math.min(1, speedAbs / 35));
+  const steerYaw = p.steer * 0.05 * (1 - p.drift);
+  const limit = 0.16 + 0.34 * p.drift;
+  return clamp(-(slip * (0.55 + 0.45 * p.drift) + steerYaw + driftYaw), -limit, limit);
+}
+
 // ------------------------------------------------------------------ handling tune (all fixed constants -> deterministic stepGame)
 const TUNE = Object.freeze({
   // drivetrain
@@ -1955,9 +1965,9 @@ const TUNE = Object.freeze({
   latSpeedRef: 22, latAccel: 46, latDamp: 5.2,
   latSpeedLow: 13.5, latSpeedHigh: 11.5, latSpeedHiFrom: 22, latSpeedHiSpan: 30,
   hiSteerFrom: 22, hiSteerFalloff: 0.052,                    // at v>=45: aLat <= ~21 m/s^2
-  // handbrake drift: rear grip drops, latV cap widens
-  hbLatDamp: 1.6, hbLatAccelMul: 1.25, hbDecel: 4.5, hbLatSpeed: 18, hbDrive: 0.5,
-  driftUpK: 8, driftDownK: 3, driftMinV: 12, driftSlipOn: 9.5, driftSteerMin: 0.2,
+  // handbrake drift: cut drive, bleed speed, rear steps out; low lateral cap keeps the slide controllable
+  hbLatDamp: 2.8, hbLatAccelMul: 1.0, hbDecel: 7.0, hbLatSpeed: 8.0, hbDrive: 0.2,
+  driftUpK: 8, driftDownK: 2.6, driftMinV: 12, driftSlipOn: 9.5, driftSteerMin: 0.18,
   // guardrail / offroad
   railLat: RAIL_HALF - 0.55, railLatDamp: 0.35, railHitMin: 1.2, railLoss: 0.035, railKick: 0.22, railCool: 0.22,
   railScrapeDrag: 2.2,                                                    // wall-riding scrub on the mountain pass: leaning on the rail through a hairpin bleeds real speed
@@ -2638,13 +2648,17 @@ function stepGame(dt) {
   player.steer += (steerIn - player.steer) * (1 - Math.exp(-steerK * dt));
   const speedAbs = Math.abs(player.v);
   const speedFactor = clamp(speedAbs / TUNE.latSpeedRef, 0, 1);
+  const slideDir = Math.sign(player.latV) || Math.sign(player.steer) || 0;
+  const counterSteer = slideDir !== 0 && player.steer * slideDir < -0.12;
   let latAccel, latDamp, latCap;
   if (player.handbrake) {
-    latAccel = TUNE.latAccel * TUNE.hbLatAccelMul * speedFactor;
-    latDamp = TUNE.hbLatDamp;
-    latCap = TUNE.hbLatSpeed;
+    // rear grip drops: the slide builds faster, lasts longer and counter-steering catches it
+    latAccel = TUNE.latAccel * TUNE.hbLatAccelMul * speedFactor * (counterSteer ? 1.45 : 1);
+    latDamp = TUNE.hbLatDamp * (counterSteer ? 2.1 : 1);
+    latCap = TUNE.hbLatSpeed + 3 * clamp(player.drift, 0, 1);
   } else {
-    latAccel = TUNE.latAccel * speedFactor / (1 + Math.max(0, speedAbs - TUNE.hiSteerFrom) * TUNE.hiSteerFalloff);
+    latAccel = TUNE.latAccel * speedFactor / (1 + Math.max(0, speedAbs - TUNE.hiSteerFrom) * TUNE.hiSteerFalloff)
+      * (counterSteer ? 1.3 : 1);
     latDamp = TUNE.latDamp;
     latCap = lerp(TUNE.latSpeedLow, TUNE.latSpeedHigh, clamp((speedAbs - TUNE.latSpeedHiFrom) / TUNE.latSpeedHiSpan, 0, 1));
   }
@@ -2703,7 +2717,11 @@ function stepGame(dt) {
   const slipActive = Math.abs(player.latV) > TUNE.driftSlipOn && Math.abs(player.steer) > TUNE.driftSteerMin;
   const driftCond = speedAbs > TUNE.driftMinV && (player.handbrake || slipActive);
   let driftTarget = 0;
-  if (driftCond) driftTarget = 0.55 + 0.45 * Math.min(1, Math.abs(player.steer));
+  if (driftCond) {
+    const depth = clamp((Math.abs(player.latV) - TUNE.driftSlipOn) / 7, 0, 1);
+    driftTarget = 0.35 + 0.45 * Math.min(1, Math.abs(player.steer)) + 0.20 * depth;
+    if (counterSteer) driftTarget *= 0.55;
+  }
   if (driftTarget > player.drift) player.drift += (driftTarget - player.drift) * (1 - Math.exp(-TUNE.driftUpK * dt));
   else player.drift += (driftTarget - player.drift) * (1 - Math.exp(-TUNE.driftDownK * dt));
   if (driftTarget === 0 && player.drift < 0.02) player.drift = 0;
@@ -3035,8 +3053,7 @@ function stepGame(dt) {
   prevPosFrame = state.pos;
 
   const rf = roadFrame(player.z);
-  const driftDirNow = Math.sign(player.latV) || Math.sign(player.steer);
-  player.yaw = rf.yaw + clamp(-(player.latV / 18 + player.drift * driftDirNow * 0.22), -0.38, 0.38);
+  player.yaw = rf.yaw + driftVisualYaw(player, Math.abs(player.v));
 
   // story mode: short chapter arrival at SEG.endS stops the step here without reusing phase='finished'.
   // Arrival takes priority over the void check: the engine consumes this finish event inside storyStep first.
@@ -3122,7 +3139,7 @@ function updateScene(t, dt) {
   const pz = fz + frz * player.lat;
 
   // right-hand slide (latV>0): nose points right (negative rotation.y) into the corner, body leans left (outward, +roll)
-  const yawOff = clamp(-(player.latV / 18 + player.drift * driftDir * 0.22), -0.38, 0.38);
+  const yawOff = driftVisualYaw(player, Math.abs(player.v));
   const rollTarget = clamp(player.latV * 0.008 + player.drift * driftDir * 0.05, -0.12, 0.12);
   const pitchTarget = clamp(player.throttle * 0.018 - player.brake * 0.030, -0.045, 0.028);
   VIS.roll += (rollTarget - VIS.roll) * (1 - Math.exp(-9 * dt));

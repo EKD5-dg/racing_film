@@ -1,75 +1,170 @@
 <!doctype html>
-<html>
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Coast Run</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>秋名山下山计时赛 · MT. AKINA</title>
 <style>
-  html, body { margin:0; padding:0; background:#000; overflow:hidden; }
-  #stage { position:relative; width:1920px; height:1080px; overflow:hidden; }
-  canvas { display:block; }
-
-  #hud { position:absolute; inset:0; pointer-events:none; font-family:"Bahnschrift","Segoe UI",sans-serif; color:#fff; }
-
-  #posblock { position:absolute; left:24px; top:14px; display:flex; align-items:flex-end; gap:6px;
-              font-style:italic; text-shadow:0 2px 10px rgba(0,0,0,.45); }
-  #pos { font-size:54px; font-weight:700; color:#ffd21e; line-height:.9; letter-spacing:-1px; }
-  #postot { font-size:22px; font-weight:600; opacity:.92; margin-bottom:6px; letter-spacing:.5px; }
-  #timer { font-size:24px; font-weight:600; margin-left:13px; margin-bottom:5px; letter-spacing:1px; opacity:.96; }
-
-  #progwrap { position:absolute; left:50%; top:16px; transform:translateX(-50%); width:620px; text-align:center; }
-  #progtext { font-size:15px; font-weight:600; letter-spacing:1.5px; opacity:.9; text-shadow:0 1px 6px rgba(0,0,0,.5); }
-  #progbar { margin-top:6px; height:2px; background:rgba(255,255,255,.22); position:relative; }
-  #progfill { position:absolute; left:0; top:0; height:2px; width:6%; background:#fff; box-shadow:0 0 8px rgba(255,255,255,.9); }
-  #progdot { position:absolute; top:-2px; width:6px; height:6px; border-radius:50%; background:#fff; box-shadow:0 0 8px rgba(255,255,255,.9); }
-
-  #buttons { position:absolute; right:24px; top:14px; display:flex; gap:12px; }
-  .rbtn { width:38px; height:38px; border-radius:50%; background:rgba(8,10,14,.38);
-          border:1px solid rgba(255,255,255,.30); display:flex; align-items:center; justify-content:center;
-          backdrop-filter:blur(3px); }
-  .rbtn svg { width:17px; height:17px; fill:#fff; opacity:.95; }
-
-  #speedwrap { position:absolute; right:34px; bottom:34px; text-align:right; text-shadow:0 3px 18px rgba(0,0,0,.5); }
-  #speedrow { display:flex; align-items:flex-end; justify-content:flex-end; gap:8px; }
-  #speed { font-size:88px; line-height:.82; font-weight:700; font-style:italic; letter-spacing:-3px; }
-  #speedunit { font-size:21px; font-weight:600; font-style:italic; margin-bottom:8px; letter-spacing:.5px; }
-  #n2orow { margin-top:14px; display:flex; align-items:center; justify-content:flex-end; gap:9px; }
-  #bolt { width:15px; height:22px; fill:#ffd21e; filter:drop-shadow(0 0 6px rgba(255,210,30,.55)); }
-  #n2obar { position:relative; width:250px; height:9px; border:1.5px solid rgba(255,255,255,.92);
-            border-radius:5px; background:rgba(5,16,26,.45); box-shadow:0 0 12px rgba(20,190,255,.35); overflow:hidden; }
-  #n2ofill { position:absolute; left:0; top:0; bottom:0; width:74%;
-             background:linear-gradient(90deg,#d8fbff 0%,#4fe0ff 35%,#19a8e8 70%,#0c68c8 100%); }
-  #n2ofill::after { content:""; position:absolute; right:0; top:0; bottom:0; width:6px; background:#eaffff; }
-  #n2olabel { font-size:12px; font-weight:600; letter-spacing:1.5px; opacity:.9; margin-top:2px; }
+  :root{
+    --gold:#ffd21e; --red:#a8000e; --ink:#0b0d12;
+    --glass:rgba(12,16,24,.62); --line:rgba(255,255,255,.14);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; color:#f2f4f8; background:#050609;
+    font-family:"Bahnschrift","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    overflow-x:hidden;
+  }
+  #bg{
+    position:fixed; inset:0; z-index:-2;
+    background:url('./assets/story/cover.jpg') center 38%/cover no-repeat;
+    filter:saturate(.92) brightness(.72);
+  }
+  #bg::after{
+    content:""; position:absolute; inset:0;
+    background:
+      radial-gradient(1200px 620px at 50% 18%, rgba(5,8,14,.10), rgba(5,8,14,.82) 70%),
+      linear-gradient(180deg, rgba(4,6,10,.35), rgba(4,6,10,.55) 55%, #050609 100%);
+  }
+  main{
+    min-height:100%; max-width:1040px; margin:0 auto;
+    padding:clamp(28px,6vh,72px) clamp(20px,4vw,44px) 40px;
+    display:flex; flex-direction:column;
+  }
+  .kicker{
+    letter-spacing:.42em; font-size:12px; font-weight:600;
+    color:rgba(255,255,255,.62); margin:0 0 14px;
+  }
+  h1{
+    margin:0; font-size:clamp(38px,7vw,78px); line-height:.98; font-weight:800;
+    letter-spacing:-.02em; text-shadow:0 10px 40px rgba(0,0,0,.55);
+  }
+  h1 span{display:block; color:var(--gold); font-style:italic; letter-spacing:-.035em}
+  .sub{
+    margin:16px 0 0; font-size:clamp(13px,1.5vw,16px); letter-spacing:.14em;
+    color:rgba(255,255,255,.72);
+  }
+  .modes{
+    margin-top:clamp(28px,5vh,52px);
+    display:grid; grid-template-columns:1.25fr 1fr; gap:18px;
+  }
+  .mode{
+    position:relative; display:flex; flex-direction:column; gap:10px;
+    padding:26px 26px 22px; border-radius:18px; text-decoration:none; color:inherit;
+    background:var(--glass); border:1px solid var(--line);
+    backdrop-filter:blur(14px) saturate(1.1); -webkit-backdrop-filter:blur(14px) saturate(1.1);
+    box-shadow:0 18px 60px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
+    transition:transform .18s ease, border-color .18s ease, background .18s ease;
+  }
+  .mode:hover{transform:translateY(-3px); border-color:rgba(255,210,30,.55); background:rgba(16,20,30,.72)}
+  .mode .tag{font-size:11px; letter-spacing:.34em; color:rgba(255,255,255,.5); font-weight:600}
+  .mode h2{margin:2px 0 2px; font-size:clamp(24px,3vw,34px); letter-spacing:-.01em}
+  .mode p{margin:0; font-size:14px; line-height:1.7; color:rgba(255,255,255,.68)}
+  .mode .go{margin-top:auto; padding-top:12px; font-size:13px; letter-spacing:.12em; color:var(--gold); font-weight:600}
+  .story:hover{border-color:rgba(255,210,30,.7)}
+  .free .go{color:rgba(255,255,255,.82)}
+  .chapters{display:flex; flex-wrap:wrap; gap:8px; margin-top:12px}
+  .chip{
+    appearance:none; border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.055);
+    color:#e9edf5; border-radius:10px; padding:8px 10px; cursor:pointer;
+    display:inline-flex; align-items:center; gap:7px; font:inherit; line-height:1;
+    transition:border-color .15s ease, background .15s ease, transform .15s ease;
+  }
+  .chip b{font-size:11px; letter-spacing:.08em; color:var(--gold); font-weight:700}
+  .chip span{font-size:12.5px; letter-spacing:.02em}
+  .chip:hover{border-color:rgba(255,210,30,.6); background:rgba(255,210,30,.10); transform:translateY(-1px)}
+  .chip.current{border-color:rgba(255,210,30,.85); box-shadow:0 0 0 1px rgba(255,210,30,.25) inset}
+  .chip.locked{opacity:.36; cursor:not-allowed; filter:grayscale(1)}
+  .chip.locked:hover{border-color:rgba(255,255,255,.18); background:rgba(255,255,255,.055); transform:none}
+  footer{
+    margin-top:auto; padding-top:34px; display:flex; flex-wrap:wrap; gap:10px 22px;
+    align-items:center; font-size:12px; letter-spacing:.06em; color:rgba(255,255,255,.55);
+  }
+  footer b{color:rgba(255,255,255,.9); font-weight:600}
+  footer a{margin-left:auto; color:rgba(255,255,255,.62); text-decoration:none; border-bottom:1px dotted rgba(255,255,255,.3)}
+  footer a:hover{color:var(--gold); border-color:currentColor}
+  @media (max-width:760px){
+    .modes{grid-template-columns:1fr}
+    footer a{margin-left:0; width:100%}
+  }
 </style>
-<script type="importmap">
-{ "imports": {
-  "three": "/node_modules/three/build/three.module.js",
-  "three/addons/": "/node_modules/three/examples/jsm/"
-} }
-</script>
 </head>
 <body>
-<div id="stage">
-  <div id="hud">
-    <div id="posblock"><span id="pos">4</span><span id="postot">/ 4</span><span id="timer">00:01:83</span></div>
-    <div id="progwrap">
-      <div id="progtext">22 / 3200 M</div>
-      <div id="progbar"><div id="progfill"></div><div id="progdot" style="left:6%"></div></div>
-    </div>
-    <div id="buttons">
-      <div class="rbtn"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4V9zm12.5 1.2a3.5 3.5 0 010 3.6M19 7.8a7 7 0 010 8.4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></div>
-      <div class="rbtn"><svg viewBox="0 0 24 24"><rect x="7" y="6" width="3.6" height="12" rx="1"/><rect x="13.4" y="6" width="3.6" height="12" rx="1"/></svg></div>
-    </div>
-    <div id="speedwrap">
-      <div id="speedrow"><span id="speed">86</span><span id="speedunit">KM/H</span></div>
-      <div id="n2orow">
-        <svg id="bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg>
-        <div id="n2obar"><div id="n2ofill"></div></div>
-      </div>
-      <div id="n2olabel">N2O</div>
-    </div>
-  </div>
-</div>
-<script type="module" src="./main.js"></script>
+<div id="bg"></div>
+<main>
+  <p class="kicker">MT. AKINA · DOWNHILL TIME ATTACK</p>
+  <h1>秋名山<span>下山计时赛</span></h1>
+  <p class="sub">5.0 KM · 29 弯 · 八车同场 · 一夜五章</p>
+
+  <section class="modes">
+    <a class="mode story" id="storyCard" href="play.html?story=1">
+      <div class="tag">STORY MODE</div>
+      <h2>剧情模式</h2>
+      <p id="storyState">从序章开始。</p>
+      <div class="chapters" id="chapterList"></div>
+      <span class="go">进入剧情 →</span>
+    </a>
+    <a class="mode free" href="play.html">
+      <div class="tag">TIME ATTACK</div>
+      <h2>自由计时</h2>
+      <p>全段 0 → 5000 M，八台 AI 同场。只认秒表，不问名字。</p>
+      <span class="go">直接下山 →</span>
+    </a>
+  </section>
+
+  <footer>
+    <span><b>W A S D</b> 驾驶</span>
+    <span><b>Space</b> 手刹漂移</span>
+    <span><b>Shift</b> 氮气</span>
+    <span><b>R</b> 重开</span>
+    <a href="film.html">影像模式 · Coast Run</a>
+  </footer>
+</main>
+<script type="module">
+import { CHAPTERS } from './story.js';
+
+const KEY = 'akina_story_v1';
+function loadSave() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (raw && raw.version === 1) return raw;
+  } catch (err) { /* ignore corrupt save */ }
+  return null;
+}
+const save = loadSave();
+const unlocked = new Set(
+  save && save.unlocked && Array.isArray(save.unlocked.chapters) ? save.unlocked.chapters : ['ch0'],
+);
+unlocked.add('ch0');
+const current = save && save.chapter;
+const list = document.getElementById('chapterList');
+
+CHAPTERS.forEach((c, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  const open = unlocked.has(c.id);
+  b.className = 'chip' + (open ? '' : ' locked') + (current === c.id ? ' current' : '');
+  b.innerHTML = `<b>${String(i + 1).padStart(2, '0')}</b><span>${c.title}</span>`;
+  if (open) {
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      location.href = 'play.html?story=1&chapter=' + encodeURIComponent(c.id);
+    });
+  } else {
+    b.disabled = true;
+    b.title = '尚未解锁';
+  }
+  list.appendChild(b);
+});
+
+if (save) {
+  const c = CHAPTERS.find((ch) => ch.id === current);
+  document.getElementById('storyState').textContent = c
+    ? `继续 · ${c.fullTitle}${c.id === 'ch4' ? ' · 终章' : ''}`
+    : '从序章开始。';
+}
+</script>
 </body>
 </html>
