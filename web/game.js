@@ -1000,7 +1000,7 @@ const sfY = new Float32Array(sfNX * sfNZ);
       for (let k = 0; k < TR_N; k++) {
         const dx = x - trX[k], dz = z - trZ[k];
         const q = dx * dx + dz * dz + D0;
-        const w = 1 / (q * Math.sqrt(q));
+        const w = 1 / (q * q * Math.sqrt(q));   // sharper falloff: local road leg dominates near the road, still continuous across switchbacks
         sw += w; sy += w * trY[k];
       }
       sfY[j * sfNX + i] = sy / sw;
@@ -1017,7 +1017,7 @@ function terrainHeight(nr, x, z) {
   const d = Math.abs(nr.u);
   // base elevation: exact (continuous along s) road elevation near the road, blending into the smooth
   // weighted field by d=16 m so terrain between switchback legs tilts instead of forming a cliff
-  const wLocal = 1 - smoothstep(4, 16, d);
+  const wLocal = 1 - smoothstep(11, 26, d);   // flat shoulder out to the prop line (billboards at ~10.9 m), bank rises beyond
   const baseY = smoothElevation(x, z) * (1 - wLocal) + nr.ry * wLocal;
   // relief away from the road shell; the corridor between switchback legs stays clean (steep grass bank)
   const w1 = smoothstep(8, 46, d), w2 = smoothstep(9, 22, d), w3 = smoothstep(10, 26, d);
@@ -3710,6 +3710,9 @@ window.__game = {
   fxStats() { return fxSys.stats(); },
   cornerSpeedAt,
   roadCurv,
+  roadFrame,
+  terrainAt,
+  terrainOffsetAt,
   // story-mode hooks (see contract: inert in free mode unless the story engine attaches)
   setSegment,
   getSegment,
