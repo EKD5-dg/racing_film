@@ -1,0 +1,8 @@
+{
+  "name": "akina-downhill",
+  "compatibility_date": "2026-12-20",
+  "assets": {
+    "directory": "./web/.zcode-site/stage/site",
+    "not_found_handling": "none"
+  }
+}
