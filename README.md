@@ -129,7 +129,7 @@ wrangler deploy
 ```
 
 - Pages 线上地址：<https://akina-downhill.pages.dev>（本机 headless Edge 实测 play 页 `phase=ready`、Enter 开赛、零报错；`play.html` 会 308 到 `/play`，正常）
-- Workers 地址：<https://akina-downhill.account-subdomain.workers.dev>（本机 curl 访问 `*.workers.dev` 超时，但 Wrangler 上传走 API 成功；国内网络建议用 Pages 或绑定自定义域名）
+- Workers 地址：<https://akina-downhill.<account-subdomain>.workers.dev>（本机 curl 访问 `*.workers.dev` 超时，但 Wrangler 上传走 API 成功；国内网络建议用 Pages 或绑定自定义域名）
 - 更新代码时先把 `web/` 改动同步进 `web/.zcode-site/stage/site` 再 deploy；ZCode Sites 的 `coast-run-l7uz.zai.site` 仍在线（注意 ZCode Sites 有周期流量配额，超额时需等下一周期或升级）
 
 ## 视频短片管线（可选）
