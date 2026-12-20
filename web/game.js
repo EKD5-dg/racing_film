@@ -3634,6 +3634,9 @@ function updateHUD(t, dt) {
 
 // ------------------------------------------------------------------ layout scaling (fit 1920x1080 stage to window)
 function fitStage() {
+  // play.html defines window.__fitStage inline and runs it before this module loads, so the stage is
+  // already scaled on slow networks (no unscaled HUD/overlay flash); keep using that single implementation.
+  if (typeof window.__fitStage === 'function') { window.__fitStage(); return; }
   const s = Math.min(innerWidth / W, innerHeight / H);
   stage.style.transform = `scale(${s})`;
   stage.style.left = ((innerWidth - W * s) / 2) + 'px';
@@ -3649,6 +3652,7 @@ camera.lookAt(0, 0.6, -8);
 // frame-time telemetry (EMA, diagnostic only; never read by gameplay) exposed through window.__game.perf / renderStats()
 const perf = { frameMs: 0, workMs: 0, frames: 0, lastWorkMs: 0 };
 let lastT = performance.now();
+let bootFrames = 0;   // frames rendered while the boot veil is still up (reveal after 2 clean frames)
 function tick(now) {
   // rAF timestamps can precede lastT on the very first frame (long module init) -> never allow negative dt
   const rawMs = now - lastT;
@@ -3676,6 +3680,13 @@ function tick(now) {
   composer.render();
   perf.lastWorkMs = performance.now() - w0;
   perf.workMs += (perf.lastWorkMs - perf.workMs) * 0.05;
+  if (document.documentElement.classList.contains('booting')) {
+    // free mode: reveal once the canvas has drawn; story mode: wait until story_engine has shown its first layer
+    if (!STORY_MODE || (window.__story && window.__story.ready === true)) {
+      bootFrames++;
+      if (bootFrames >= 2) document.documentElement.classList.remove('booting');
+    }
+  }
   requestAnimationFrame(tick);
 }
 
