@@ -114,16 +114,23 @@ node "<zcode-site skill>/scripts/zcode-site.mjs" deploy .zcode-site/stage
 
 当前线上地址：<https://coast-run-l7uz.zai.site>
 
-### Cloudflare Workers（静态资源）
+### Cloudflare（Pages / Workers 静态资源）
 
-仓库根目录的 `wrangler.jsonc` 把 `./web/.zcode-site/stage/site`（与上面 ZCode Sites 部署共用同一份 stage，含 `assets/` 与 `node_modules/three`）作为静态资源发布为 Worker `akina-downhill`，没有后端脚本：
+三步库已自带一份精简的 `web/vendor/three`（three.module.js + 用到的 addons，约 1.9 MB；`play.html`/`film.html` 的 import map 指向它。Cloudflare Pages 会忽略 `node_modules/` 目录，所以不能直接引用 `node_modules/three`）。
+
+仓库根目录的 `wrangler.jsonc` 把 `./web/.zcode-site/stage/site`（与上面 ZCode Sites 部署共用同一份 stage，含 `assets/` 与 `vendor/three`）发布到 Cloudflare，没有后端脚本：
 
 ```bash
 cd racing_film
-wrangler deploy        # 需要本机已 wrangler login；上传约 1100 个文件
+# Cloudflare Pages（推荐，已创建项目 akina-downhill）
+wrangler pages deploy web/.zcode-site/stage/site --project-name=akina-downhill --branch=main --commit-dirty=true
+# Cloudflare Workers 静态资源（可选）
+wrangler deploy
 ```
 
-已发布地址：<https://akina-downhill.account-subdomain.workers.dev>（更新代码时先把 `web/` 里的改动同步进 `web/.zcode-site/stage/site` 再 deploy）。注意：`*.workers.dev` 在中国大陆部分网络可能无法直连（本机 curl 实测超时，Wrangler 上传走 API 不受影响）；需要在 Cloudflare 控制台给该 Worker 绑定自定义域名，ZCode Sites 地址仍可用。
+- Pages 线上地址：<https://akina-downhill.pages.dev>（本机 headless Edge 实测 play 页 `phase=ready`、Enter 开赛、零报错；`play.html` 会 308 到 `/play`，正常）
+- Workers 地址：<https://akina-downhill.account-subdomain.workers.dev>（本机 curl 访问 `*.workers.dev` 超时，但 Wrangler 上传走 API 成功；国内网络建议用 Pages 或绑定自定义域名）
+- 更新代码时先把 `web/` 改动同步进 `web/.zcode-site/stage/site` 再 deploy；ZCode Sites 的 `coast-run-l7uz.zai.site` 仍在线（注意 ZCode Sites 有周期流量配额，超额时需等下一周期或升级）
 
 ## 视频短片管线（可选）
 
