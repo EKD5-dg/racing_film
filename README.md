@@ -114,6 +114,17 @@ node "<zcode-site skill>/scripts/zcode-site.mjs" deploy .zcode-site/stage
 
 当前线上地址：<https://coast-run-l7uz.zai.site>
 
+### Cloudflare Workers（静态资源）
+
+仓库根目录的 `wrangler.jsonc` 把 `./web/.zcode-site/stage/site`（与上面 ZCode Sites 部署共用同一份 stage，含 `assets/` 与 `node_modules/three`）作为静态资源发布为 Worker `akina-downhill`，没有后端脚本：
+
+```bash
+cd racing_film
+wrangler deploy        # 需要本机已 wrangler login；上传约 1100 个文件
+```
+
+已发布地址：<https://akina-downhill.account-subdomain.workers.dev>（更新代码时先把 `web/` 里的改动同步进 `web/.zcode-site/stage/site` 再 deploy）。注意：`*.workers.dev` 在中国大陆部分网络可能无法直连（本机 curl 实测超时，Wrangler 上传走 API 不受影响）；需要在 Cloudflare 控制台给该 Worker 绑定自定义域名，ZCode Sites 地址仍可用。
+
 ## 视频短片管线（可选）
 
 ```bash

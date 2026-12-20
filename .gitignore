@@ -17,3 +17,6 @@ out/
 
 # 34 MB master render of the film: too large to upload here; regenerate with web/render.js + web/mux.py
 out_coast/coast_forza_style.mp4
+
+# wrangler local cache
+.wrangler/
